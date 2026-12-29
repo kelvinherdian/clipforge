@@ -78,6 +78,19 @@ def probe_video_duration(video_path: Path) -> float:
         cap.release()
 
 
+def _find_windows_fontfile() -> str | None:
+    candidates = [
+        Path("C:/Windows/Fonts/arialbd.ttf"),
+        Path("C:/Windows/Fonts/arial.ttf"),
+        Path("C:/Windows/Fonts/segoeui.ttf"),
+    ]
+    for font_path in candidates:
+        if font_path.exists():
+            # Escape drive colon for FFmpeg drawtext filter syntax on Windows.
+            return str(font_path).replace("\\", "/").replace(":", "\\:")
+    return None
+
+
 def _build_watermark_filter(watermark_text: str) -> str | None:
     cleaned = (watermark_text or "").strip()
     if not cleaned:
@@ -88,8 +101,10 @@ def _build_watermark_filter(watermark_text: str) -> str | None:
         .replace("'", "\\'")
         .replace("%", "\\%")
     )
+    fontfile = _find_windows_fontfile()
+    font_opt = f"fontfile='{fontfile}':" if fontfile else ""
     return (
-        f"drawtext=text='{escaped}':fontsize=30:fontcolor=white@0.75:"
+        f"drawtext={font_opt}text='{escaped}':fontsize=30:fontcolor=white@0.75:"
         "x=w-tw-36:y=36:box=1:boxcolor=black@0.4:boxborderw=10"
     )
 

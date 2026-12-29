@@ -1,4 +1,5 @@
 import logging
+import time
 from typing import Any
 
 from google import genai
@@ -8,7 +9,7 @@ from config import get_gemini_api_key, get_gemini_model, is_api_key_configured
 from models import CuratedClipsResponse
 
 logger = logging.getLogger("clipforge.curator")
-FALLBACK_MODEL = "gemini-3.5-flash-lite"
+MODEL_FALLBACK_ORDER = ("gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-3.1-flash-lite")
 
 
 def _format_compact_transcript(transcript_data: dict[str, Any]) -> str:
@@ -55,31 +56,40 @@ def curate_viral_clips(
     )
 
     client = genai.Client(api_key=get_gemini_api_key())
-    selected_model = (model_name or get_gemini_model()).strip() or FALLBACK_MODEL
+    selected_model = (model_name or get_gemini_model()).strip() or MODEL_FALLBACK_ORDER[0]
+    candidate_models = [selected_model] + [m for m in MODEL_FALLBACK_ORDER if m != selected_model]
     gen_config = types.GenerateContentConfig(
         response_mime_type="application/json",
         response_schema=CuratedClipsResponse,
         temperature=0.4,
     )
 
-    try:
-        response = client.models.generate_content(
-            model=selected_model,
-            contents=prompt,
-            config=gen_config,
-        )
-    except Exception as exc:
-        err_msg = str(exc).lower()
-        # Automatically fall back to Flash-Lite if primary model hits rate limits or quota errors.
-        if selected_model != FALLBACK_MODEL and ("429" in err_msg or "quota" in err_msg or "resource_exhausted" in err_msg):
-            logger.warning("Model %s hit quota/rate limit; falling back to %s", selected_model, FALLBACK_MODEL)
+    response = None
+    last_exc: Exception | None = None
+    for idx, candidate in enumerate(candidate_models):
+        try:
             response = client.models.generate_content(
-                model=FALLBACK_MODEL,
+                model=candidate,
                 contents=prompt,
                 config=gen_config,
             )
-        else:
+            if idx > 0:
+                logger.info("Gemini curation succeeded via fallback model %s", candidate)
+            break
+        except Exception as exc:
+            last_exc = exc
+            err_msg = str(exc).lower()
+            is_transient = any(
+                token in err_msg for token in ("429", "503", "quota", "unavailable", "resource_exhausted", "overloaded")
+            )
+            if is_transient and idx + 1 < len(candidate_models):
+                logger.warning("Model %s unavailable (%s); falling back to %s", candidate, exc, candidate_models[idx + 1])
+                time.sleep(1.5)
+                continue
             raise
+
+    if response is None and last_exc is not None:
+        raise last_exc
 
     parsed: CuratedClipsResponse | None = response.parsed
     if parsed is None:

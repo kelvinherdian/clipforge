@@ -1,13 +1,45 @@
 import json
+import subprocess
 from pathlib import Path
 from typing import Any, Callable
 
 import ctranslate2
+import numpy as np
 from faster_whisper import WhisperModel
 
-from config import get_whisper_device, get_whisper_model
+from config import find_ffmpeg, get_whisper_device, get_whisper_model
 
 _MODEL_CACHE: dict[tuple[str, str, str], WhisperModel] = {}
+
+
+def _decode_audio_ffmpeg(video_path: Path, sample_rate: int = 16000) -> np.ndarray:
+    """Decodes audio to 16kHz mono float32 PCM via FFmpeg to bypass PyAV version incompatibilities."""
+    ffmpeg_bin = find_ffmpeg()
+    if not ffmpeg_bin:
+        raise RuntimeError("FFmpeg not found; cannot decode audio for transcription.")
+
+    cmd = [
+        ffmpeg_bin,
+        "-nostdin",
+        "-threads",
+        "0",
+        "-i",
+        str(video_path),
+        "-f",
+        "s16le",
+        "-ac",
+        "1",
+        "-acodec",
+        "pcm_s16le",
+        "-ar",
+        str(sample_rate),
+        "-",
+    ]
+    res = subprocess.run(cmd, capture_output=True)
+    if res.returncode != 0:
+        err = res.stderr.decode("utf-8", errors="ignore")[-800:]
+        raise RuntimeError(f"FFmpeg audio decode failed: {err}")
+    return np.frombuffer(res.stdout, np.int16).flatten().astype(np.float32) / 32768.0
 
 
 def _resolve_device_and_compute() -> tuple[str, str]:
@@ -38,9 +70,10 @@ def transcribe_video(
 ) -> dict[str, Any]:
     model = _get_whisper_model()
     lang_arg = None if not language or language == "auto" else language
+    audio_array = _decode_audio_ffmpeg(video_path, sample_rate=16000)
 
     segments_gen, info = model.transcribe(
-        str(video_path),
+        audio_array,
         language=lang_arg,
         vad_filter=True,
         word_timestamps=True,
