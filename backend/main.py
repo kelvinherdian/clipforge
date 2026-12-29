@@ -1,8 +1,8 @@
-import io
 import json
 import logging
 import re
 import shutil
+import tempfile
 import uuid
 import zipfile
 from contextlib import asynccontextmanager
@@ -12,6 +12,7 @@ from typing import Any
 from fastapi import BackgroundTasks, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
+from starlette.background import BackgroundTask
 
 import database as db
 from config import PROJECTS_DIR, find_ffmpeg, is_api_key_configured
@@ -29,6 +30,7 @@ logger = logging.getLogger("clipforge")
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db.init_db()
+    db.recover_interrupted_jobs()
     yield
 
 
@@ -162,7 +164,6 @@ def _run_project_pipeline(project_id: str) -> None:
         db.update_project(project_id, progress=90)
         db.delete_clips_by_project(project_id)
         default_framing = project.get("default_framing") or "auto_track"
-        default_watermark = project.get("watermark_text") or ""
         clips_to_insert: list[dict[str, Any]] = []
         for item in curated:
             clips_to_insert.append(
@@ -179,7 +180,6 @@ def _run_project_pipeline(project_id: str) -> None:
                     "subtitle_preset": "hormozi_bold",
                     "subtitle_position": "bottom",
                     "subtitle_font_size": 64,
-                    "watermark_text": default_watermark,
                     "render_status": "idle",
                 }
             )
@@ -234,7 +234,6 @@ def create_project(payload: ProjectCreateRequest, background_tasks: BackgroundTa
             "min_duration": payload.min_duration,
             "max_duration": payload.max_duration,
             "default_framing": payload.default_framing,
-            "watermark_text": payload.watermark_text.strip(),
             "gemini_model": payload.gemini_model,
             "status": "queued",
             "progress": 0,
@@ -253,7 +252,6 @@ async def upload_local_video(
     min_duration: int = Form(30),
     max_duration: int = Form(60),
     default_framing: FramingMode = Form("auto_track"),
-    watermark_text: str = Form(""),
     gemini_model: GeminiModel = Form("gemini-3.5-flash-lite"),
 ) -> dict[str, Any]:
     if not file.filename:
@@ -288,7 +286,6 @@ async def upload_local_video(
             "min_duration": max(10, min(180, min_duration)),
             "max_duration": max(15, min(300, max_duration)),
             "default_framing": default_framing,
-            "watermark_text": watermark_text.strip()[:60],
             "gemini_model": gemini_model,
             "status": "queued",
             "progress": 25,
@@ -321,25 +318,32 @@ def download_project_zip(project_id: str):
     if not rendered:
         raise HTTPException(status_code=404, detail="No rendered clips available for ZIP download.")
 
-    buffer = io.BytesIO()
-    used_names: set[str] = set()
-    with zipfile.ZipFile(buffer, mode="w", compression=zipfile.ZIP_STORED) as zf:
-        for idx, clip in enumerate(rendered, start=1):
-            base_name = _sanitize_filename(f"{idx:02d}_{clip.get('title') or 'clip'}")
-            arcname = base_name
-            suffix = 2
-            while arcname in used_names:
-                arcname = base_name.replace(".mp4", f"_{suffix}.mp4")
-                suffix += 1
-            used_names.add(arcname)
-            zf.write(Path(clip["output_path"]), arcname=arcname)
+    tmp_zip = tempfile.NamedTemporaryFile(delete=False, suffix=".zip")
+    tmp_zip_path = Path(tmp_zip.name)
+    tmp_zip.close()
 
-    buffer.seek(0)
+    used_names: set[str] = set()
+    try:
+        with zipfile.ZipFile(tmp_zip_path, mode="w", compression=zipfile.ZIP_STORED) as zf:
+            for idx, clip in enumerate(rendered, start=1):
+                base_name = _sanitize_filename(f"{idx:02d}_{clip.get('title') or 'clip'}")
+                arcname = base_name
+                suffix = 2
+                while arcname in used_names:
+                    arcname = base_name.replace(".mp4", f"_{suffix}.mp4")
+                    suffix += 1
+                used_names.add(arcname)
+                zf.write(Path(clip["output_path"]), arcname=arcname)
+    except Exception:
+        tmp_zip_path.unlink(missing_ok=True)
+        raise
+
     zip_name = _sanitize_filename(project.get("title") or "clipforge_clips").replace(".mp4", "_clips.zip")
-    return StreamingResponse(
-        buffer,
+    return FileResponse(
+        path=str(tmp_zip_path),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{zip_name}"'},
+        filename=zip_name,
+        background=BackgroundTask(tmp_zip_path.unlink, missing_ok=True),
     )
 
 
@@ -354,7 +358,21 @@ def get_project(project_id: str) -> dict[str, Any]:
     if not project:
         raise HTTPException(status_code=404, detail="Project not found.")
     clips = db.get_clips_by_project(project_id)
-    return {**project, "clips": clips}
+    transcript_path = PROJECTS_DIR / project_id / "transcript.json"
+    enriched_clips: list[dict[str, Any]] = []
+    for clip in clips:
+        words = extract_clip_words(
+            transcript_path=transcript_path,
+            start_time=float(clip["start_time"]),
+            end_time=float(clip["end_time"]),
+            custom_words_json=clip.get("custom_words_json"),
+        )
+        preview_words = [w["word"] for w in words[:32]]
+        preview = " ".join(preview_words)
+        if len(words) > 32:
+            preview += "..."
+        enriched_clips.append({**clip, "transcript_preview": preview})
+    return {**project, "clips": enriched_clips}
 
 
 @app.delete("/api/projects/{project_id}")
@@ -427,9 +445,9 @@ def patch_clip(clip_id: str, payload: ClipUpdateRequest) -> dict[str, Any]:
         updates["subtitle_position"] = payload.subtitle_position
     if payload.subtitle_font_size is not None:
         updates["subtitle_font_size"] = payload.subtitle_font_size
-    if payload.watermark_text is not None:
-        updates["watermark_text"] = payload.watermark_text.strip()
-    if payload.custom_words is not None:
+    if payload.reset_custom_words:
+        updates["custom_words_json"] = None
+    elif payload.custom_words is not None:
         updates["custom_words_json"] = json.dumps(
             [w.model_dump() for w in payload.custom_words],
             ensure_ascii=False,

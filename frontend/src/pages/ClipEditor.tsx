@@ -7,6 +7,7 @@ import {
   Download,
   Loader2,
   Play,
+  RotateCcw,
   Save,
 } from "lucide-react";
 import {
@@ -40,7 +41,6 @@ export function ClipEditor() {
   const [subtitlePreset, setSubtitlePreset] = useState<SubtitlePreset>("hormozi_bold");
   const [subtitlePosition, setSubtitlePosition] = useState<SubtitlePosition>("bottom");
   const [subtitleFontSize, setSubtitleFontSize] = useState(64);
-  const [watermarkText, setWatermarkText] = useState("");
   const [words, setWords] = useState<WordItem[]>([]);
   const [wordsDirty, setWordsDirty] = useState(false);
 
@@ -63,7 +63,6 @@ export function ClipEditor() {
       setSubtitlePreset(data.subtitle_preset);
       setSubtitlePosition(data.subtitle_position);
       setSubtitleFontSize(data.subtitle_font_size);
-      setWatermarkText(data.watermark_text || "");
       setWords(data.words || []);
       setWordsDirty(false);
     }
@@ -115,6 +114,22 @@ export function ClipEditor() {
     setWords((prev) => prev.map((item, idx) => (idx === index ? { ...item, word: newText } : item)));
   }
 
+  async function handleResetWords() {
+    if (!clipId) return;
+    setActionError(null);
+    setFeedback(null);
+    setSaving(true);
+    try {
+      await api.updateClip(clipId, { reset_custom_words: true });
+      await fetchClip(true);
+      setFeedback("Transcript words restored to original Whisper output.");
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Failed to reset transcript words.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function saveSettings(): Promise<boolean> {
     if (!clipId) return false;
     setActionError(null);
@@ -140,7 +155,6 @@ export function ClipEditor() {
         subtitle_preset: subtitlePreset,
         subtitle_position: subtitlePosition,
         subtitle_font_size: subtitleFontSize,
-        watermark_text: watermarkText.trim(),
         ...(wordsDirty ? { custom_words: cleanedWords } : {}),
       });
       await fetchClip(true);
@@ -245,17 +259,38 @@ export function ClipEditor() {
                   }
                 }}
                 onTimeUpdate={(e) => {
-                  setCurrentPlaybackTime(e.currentTarget.currentTime);
+                  const t = e.currentTarget.currentTime;
+                  setCurrentPlaybackTime(t);
+                  if (!isRendered && t >= endTime) {
+                    e.currentTarget.pause();
+                  }
                 }}
                 className="aspect-[9/16] w-full bg-black object-contain"
               />
             </div>
 
             {!isRendered && (
-              <p className="mt-2.5 text-xs text-zinc-400">
-                Showing uncropped source video starting at {formatTime(startTime, true)}. Click Save
-                &amp; Re-Render to preview the 9:16 crop and burned-in karaoke captions.
-              </p>
+              <div className="mt-3 space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const el = videoRef.current;
+                    if (!el) return;
+                    el.currentTime = startTime;
+                    void el.play();
+                  }}
+                  className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-md border border-zinc-700 bg-zinc-950 px-3.5 py-2 text-xs font-semibold text-zinc-100 hover:border-zinc-600 hover:bg-zinc-800"
+                >
+                  <Play className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>
+                    Play Segment ({formatTime(startTime, true)} - {formatTime(endTime, true)})
+                  </span>
+                </button>
+                <p className="text-xs text-zinc-400">
+                  Previewing source video. Click Save &amp; Re-Render to generate the 9:16 crop and
+                  burned-in karaoke captions.
+                </p>
+              </div>
             )}
 
             {isRendering && (
@@ -476,28 +511,27 @@ export function ClipEditor() {
                 </div>
               </div>
             )}
-            <div>
-              <label htmlFor="clip-watermark" className="block text-xs font-medium text-zinc-400">
-                Watermark Text (Optional, top-right corner)
-              </label>
-              <input
-                id="clip-watermark"
-                type="text"
-                maxLength={60}
-                value={watermarkText}
-                onChange={(e) => setWatermarkText(e.target.value)}
-                placeholder="@yourhandle"
-                className="mt-1.5 min-h-[44px] w-full rounded-md border border-zinc-800 bg-zinc-950 px-3.5 py-2 text-base text-zinc-100 placeholder:text-zinc-500 sm:text-sm"
-              />
-            </div>
           </div>
 
           <div className="space-y-3 border-t border-zinc-800 pt-5">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-zinc-100">
                 Editable Transcript ({words.length} words)
               </h2>
-              <span className="text-xs text-zinc-400">Edit any word directly to fix typos</span>
+              <div className="flex items-center gap-3">
+                <span className="text-xs text-zinc-400">Edit any word directly to fix typos</span>
+                {(clip.custom_words_json || wordsDirty) && (
+                  <button
+                    type="button"
+                    disabled={saving || isRendering}
+                    onClick={() => void handleResetWords()}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950 px-2.5 py-1 text-xs font-medium text-zinc-300 hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Reset Words</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {words.length === 0 ? (
@@ -514,7 +548,7 @@ export function ClipEditor() {
                     aria-label={`Word ${idx + 1} at ${formatTime(item.start, true)}`}
                     onChange={(e) => handleWordChange(idx, e.target.value)}
                     style={{ width: `${Math.max(4, item.word.length + 2)}ch` }}
-                    className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-sm text-zinc-100 focus:border-violet-500 focus:outline-none"
+                    className="rounded border border-zinc-800 bg-zinc-900 px-2 py-1 text-base text-zinc-100 focus:border-violet-500 focus:outline-none sm:text-sm"
                   />
                 ))}
               </div>

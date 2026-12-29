@@ -188,6 +188,27 @@ def delete_clips_by_project(project_id: str) -> None:
         conn.execute("DELETE FROM clips WHERE project_id = ?", (project_id,))
 
 
+def recover_interrupted_jobs() -> None:
+    """Marks mid-flight projects/clips left over from an abrupt server shutdown so they can resume cleanly."""
+    with get_db() as conn:
+        conn.execute(
+            """
+            UPDATE projects
+            SET status = 'error',
+                error_message = 'Interrupted by server restart. Click Resume Pipeline to continue.'
+            WHERE status IN ('queued', 'downloading', 'transcribing', 'analyzing')
+            """
+        )
+        conn.execute(
+            """
+            UPDATE clips
+            SET render_status = 'idle',
+                render_error = NULL
+            WHERE render_status = 'rendering'
+            """
+        )
+
+
 def get_clips_by_project(project_id: str) -> list[dict[str, Any]]:
     with get_db() as conn:
         rows = conn.execute(

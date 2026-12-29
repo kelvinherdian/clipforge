@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import { ArrowLeft, Download, Layers, Loader2, AlertCircle, RotateCcw } from "lucide-react";
 import {
@@ -19,11 +19,24 @@ export function ProjectDetail() {
   const [batchSubmitting, setBatchSubmitting] = useState(false);
   const [retrying, setRetrying] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [renderVersions, setRenderVersions] = useState<Record<string, string>>({});
+  const prevRenderStatusRef = useRef<Record<string, string>>({});
 
   const loadProject = useCallback(async () => {
     if (!projectId) return;
     try {
       const data = await api.getProject(projectId);
+      const nextVersions: Record<string, string> = {};
+      for (const clip of data.clips) {
+        const prevStatus = prevRenderStatusRef.current[clip.id];
+        if (prevStatus === "rendering" && clip.render_status === "done") {
+          nextVersions[clip.id] = String(Date.now());
+        }
+        prevRenderStatusRef.current[clip.id] = clip.render_status;
+      }
+      if (Object.keys(nextVersions).length > 0) {
+        setRenderVersions((prev) => ({ ...prev, ...nextVersions }));
+      }
       setProject(data);
       setError(null);
     } catch (err) {
@@ -240,12 +253,13 @@ export function ProjectDetail() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="space-y-4">
             {project.clips.map((clip) => (
               <ClipCard
                 key={clip.id}
                 clip={clip}
                 selected={selectedIds.includes(clip.id)}
+                videoVersion={renderVersions[clip.id]}
                 onToggleSelect={toggleSelect}
                 onRender={(cid) => void handleRenderSingle(cid)}
               />

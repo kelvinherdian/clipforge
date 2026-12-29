@@ -31,11 +31,11 @@ export interface Clip {
   subtitle_preset: SubtitlePreset;
   subtitle_position: SubtitlePosition;
   subtitle_font_size: number;
-  watermark_text?: string;
   custom_words_json: string | null;
   render_status: RenderStatus;
   output_path: string | null;
   render_error: string | null;
+  transcript_preview?: string;
 }
 
 export interface ClipDetail extends Clip {
@@ -55,7 +55,6 @@ export interface ProjectSummary {
   min_duration: number;
   max_duration: number;
   default_framing: FramingMode;
-  watermark_text?: string;
   gemini_model?: GeminiModel;
   status: ProjectStatus;
   progress: number;
@@ -76,7 +75,6 @@ export interface CreateProjectPayload {
   min_duration: number;
   max_duration: number;
   default_framing: FramingMode;
-  watermark_text?: string;
   gemini_model?: GeminiModel;
 }
 
@@ -89,8 +87,8 @@ export interface UpdateClipPayload {
   subtitle_preset?: SubtitlePreset;
   subtitle_position?: SubtitlePosition;
   subtitle_font_size?: number;
-  watermark_text?: string;
   custom_words?: WordItem[];
+  reset_custom_words?: boolean;
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {

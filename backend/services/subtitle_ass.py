@@ -13,7 +13,7 @@ PRESET_CONFIGS: dict[str, dict[str, Any]] = {
         "outline": 5,
         "shadow": 2,
         "bold": -1,
-        "margin_v_bottom": 320,
+        "margin_v_bottom": 420,
         "margin_v_center": 780,
         "scale_pop": False,
     },
@@ -26,7 +26,7 @@ PRESET_CONFIGS: dict[str, dict[str, Any]] = {
         "outline": 3,
         "shadow": 1,
         "bold": -1,
-        "margin_v_bottom": 220,
+        "margin_v_bottom": 320,
         "margin_v_center": 780,
         "scale_pop": False,
     },
@@ -39,7 +39,7 @@ PRESET_CONFIGS: dict[str, dict[str, Any]] = {
         "outline": 5,
         "shadow": 2,
         "bold": -1,
-        "margin_v_bottom": 380,
+        "margin_v_bottom": 450,
         "margin_v_center": 820,
         "scale_pop": True,
     },
@@ -101,7 +101,7 @@ def extract_clip_words(
     return words
 
 
-def _chunk_words(words: list[dict[str, Any]], max_words: int = 4, max_chars: int = 22) -> list[list[dict[str, Any]]]:
+def _chunk_words(words: list[dict[str, Any]], max_words: int = 3, max_chars: int = 18) -> list[list[dict[str, Any]]]:
     chunks: list[list[dict[str, Any]]] = []
     current: list[dict[str, Any]] = []
     current_len = 0
@@ -176,7 +176,7 @@ def generate_ass_subtitles(
     )
 
     events: list[str] = []
-    chunks = _chunk_words(shifted, max_words=4, max_chars=22)
+    chunks = _chunk_words(shifted, max_words=3, max_chars=18)
 
     for chunk in chunks:
         for active_idx, active_word in enumerate(chunk):

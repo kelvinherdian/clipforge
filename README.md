@@ -55,7 +55,7 @@ flowchart LR
 | **Viral Curation** | `google-genai` (`gemini-3.5-flash-lite` / `gemini-3.5-flash`) | Selectable per project in UI with automatic Flash-Lite fallback on quota/rate-limit errors; structured JSON output with hook titles and `virality_score` (0-100) |
 | **Computer Vision** | MediaPipe + OpenCV + NumPy | Per-frame speaker face detection with Exponential Moving Average (`alpha=0.08`) and deadzone smoothing |
 | **Subtitle Engine** | Custom `.ass` Generator | Converts word timestamps into Advanced SubStation Alpha karaoke captions (3-4 words per line with active-word highlighting) |
-| **Video Renderer** | FFmpeg (`h264_nvenc` / `libx264` + `aac`) | Auto-detects NVIDIA NVENC (`-preset p4 -cq 20`) or falls back to CPU `libx264` (`-preset fast -crf 20`), 1080x1920 30fps, `.ass` burn-in, and optional text watermark |
+| **Video Renderer** | FFmpeg (`h264_nvenc` / `libx264` + `aac`) | Auto-detects NVIDIA NVENC (`-preset p4 -cq 20`) or falls back to CPU `libx264` (`-preset fast -crf 20`), 1080x1920 30fps, and `.ass` subtitle burn-in |
 
 ### Frontend Studio UI (`frontend/`)
 
@@ -95,7 +95,7 @@ flowchart LR
 ### 3. Two-Column Clip Editor, Local Upload, Resumable Pipeline & ZIP Export
 - **Local Video Upload:** Upload local `MP4`, `MOV`, `MKV`, or `WEBM` files directly alongside YouTube URLs.
 - **Resumable Pipeline Retry:** If a run fails due to network drops or Gemini rate limits, **Resume Pipeline** skips already-completed download and transcription steps automatically.
-- **Clip Editor & Watermark:** Fine-tune `Start`/`End` timestamps at `0.1s` precision, fix transcript typos word by word, and add an optional top-right text watermark.
+- **Clip Editor & Transcript Typos:** Fine-tune `Start`/`End` timestamps at `0.1s` precision with segment playback preview, fix transcript typos word by word, or reset back to original Whisper words.
 - **Batch Render & Download All ZIP:** Select multiple clips for sequential background rendering and export every rendered clip in one `.zip` archive.
 
 ---
@@ -157,7 +157,7 @@ flowchart LR
 | `GET` | `/api/projects/{id}/source-video` | Streams `source.mp4` with HTTP `Range` (`206`) support |
 | `GET` | `/api/projects/{id}/download-zip` | Downloads all rendered clips for a project as a single `.zip` file |
 | `GET` | `/api/clips/{id}` | Returns clip details and word-level timestamps for the Clip Editor |
-| `PATCH` | `/api/clips/{id}` | Saves updated title, trim timestamps, framing mode, subtitle settings, watermark, and edited words |
+| `PATCH` | `/api/clips/{id}` | Saves updated title, trim timestamps, framing mode, subtitle settings, and edited words |
 | `POST` | `/api/clips/{id}/render` | Triggers background rendering for a single clip |
 | `POST` | `/api/projects/{id}/render-batch` | Queues sequential background rendering for selected clip IDs |
 | `GET` | `/api/clips/{id}/video` | Streams a rendered MP4 clip with HTTP `Range` (`206`) support |

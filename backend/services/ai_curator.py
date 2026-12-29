@@ -33,14 +33,15 @@ def curate_viral_clips(
 ) -> list[dict[str, Any]]:
     if not is_api_key_configured():
         raise ValueError(
-            "GEMINI_API_KEY belum dikonfigurasi di file .env. "
-            "Dapatkan API key gratis di https://aistudio.google.com/ lalu tempel ke .env."
+            "GEMINI_API_KEY is not configured in .env. "
+            "Get a free API key at https://aistudio.google.com/ and paste it into .env."
         )
 
     compact_text = _format_compact_transcript(transcript_data)
     if not compact_text.strip():
         raise ValueError("Transcript is empty; cannot curate clips.")
 
+    detected_lang = str(transcript_data.get("language") or "the transcript's language").strip()
     prompt = (
         "You are an expert short-form video editor for TikTok, Instagram Reels, and YouTube Shorts.\n"
         f"Analyze the timestamped transcript below and select the best {num_clips} viral moments.\n"
@@ -49,7 +50,8 @@ def curate_viral_clips(
         "- Start each clip with a strong hook in the first 3 seconds.\n"
         "- Pick complete, self-contained narrative arcs with a clear punchline or takeaway.\n"
         "- Never start or end mid-sentence; align timestamps strictly to segment boundaries in the transcript.\n"
-        "- Write titles and hook_reason in the same language as the transcript.\n"
+        f"- CRITICAL: Write BOTH `title` AND `hook_reason` strictly in the same language as the transcript (detected language: {detected_lang}). "
+        "Do not write `hook_reason` in English if the transcript is in Indonesian or another language.\n"
         "- Score virality_score realistically from 0 to 100.\n\n"
         "TRANSCRIPT (timestamps in seconds):\n"
         f"{compact_text}"
@@ -99,12 +101,29 @@ def curate_viral_clips(
     if max_end <= 0 and transcript_data.get("segments"):
         max_end = float(transcript_data["segments"][-1].get("end", 0.0))
 
+    all_words: list[tuple[float, float]] = []
+    for seg in transcript_data.get("segments", []):
+        for w in seg.get("words") or []:
+            all_words.append((float(w.get("start", 0.0)), float(w.get("end", 0.0))))
+
+    def _snap_boundaries(raw_start: float, raw_end: float) -> tuple[float, float]:
+        if not all_words:
+            return raw_start, raw_end
+        nearest_start = min(all_words, key=lambda pair: abs(pair[0] - raw_start))[0]
+        nearest_end = min(all_words, key=lambda pair: abs(pair[1] - raw_end))[1]
+        snapped_start = max(0.0, nearest_start - 0.08) if abs(nearest_start - raw_start) <= 1.5 else raw_start
+        snapped_end = nearest_end + 0.15 if abs(nearest_end - raw_end) <= 1.5 else raw_end
+        if max_end > 0:
+            snapped_end = min(snapped_end, max_end)
+        return (snapped_start, snapped_end) if snapped_end > snapped_start + 2.0 else (raw_start, raw_end)
+
     results: list[dict[str, Any]] = []
     for item in parsed.clips:
         start = max(0.0, float(item.start_time))
         end = float(item.end_time)
         if max_end > 0:
             end = min(end, max_end)
+        start, end = _snap_boundaries(start, end)
         if end <= start + 2.0:
             continue
         results.append(

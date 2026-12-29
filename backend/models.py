@@ -15,7 +15,6 @@ class ProjectCreateRequest(BaseModel):
     min_duration: int = Field(default=30, ge=10, le=180)
     max_duration: int = Field(default=60, ge=15, le=300)
     default_framing: FramingMode = Field(default="auto_track")
-    watermark_text: str = Field(default="", max_length=60)
     gemini_model: GeminiModel = Field(default="gemini-3.5-flash-lite")
 
     @field_validator("youtube_url")
@@ -50,8 +49,8 @@ class ClipUpdateRequest(BaseModel):
     subtitle_preset: SubtitlePreset | None = None
     subtitle_position: SubtitlePosition | None = None
     subtitle_font_size: int | None = Field(default=None, ge=28, le=120)
-    watermark_text: str | None = Field(default=None, max_length=60)
     custom_words: list[WordItem] | None = None
+    reset_custom_words: bool | None = None
 
 
 class BatchRenderRequest(BaseModel):

@@ -27,6 +27,21 @@ export function ProgressStepper({ status, progress, errorMessage }: ProgressStep
   const activeIndex = STATUS_INDEX[status];
   const clampedProgress = Math.max(0, Math.min(100, Math.round(progress)));
 
+  if (status === "ready") {
+    return (
+      <section
+        aria-label="Pipeline progress"
+        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-4 py-2.5 text-xs font-medium text-emerald-400"
+      >
+        <div className="flex items-center gap-2">
+          <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Pipeline complete: downloaded, transcribed, and curated</span>
+        </div>
+        <span className="font-semibold tabular-nums">100%</span>
+      </section>
+    );
+  }
+
   return (
     <section
       aria-label="Pipeline progress"
@@ -38,11 +53,6 @@ export function ProgressStepper({ status, progress, errorMessage }: ProgressStep
             <>
               <AlertCircle className="h-4 w-4 text-red-400" aria-hidden="true" />
               <span className="text-red-400">Pipeline stopped with an error</span>
-            </>
-          ) : status === "ready" ? (
-            <>
-              <Check className="h-4 w-4 text-emerald-400" aria-hidden="true" />
-              <span className="text-emerald-400">All clips curated and ready</span>
             </>
           ) : (
             <>
@@ -68,11 +78,7 @@ export function ProgressStepper({ status, progress, errorMessage }: ProgressStep
       >
         <div
           className={`h-full transition-[width] duration-300 ${
-            status === "error"
-              ? "bg-red-500"
-              : status === "ready"
-                ? "bg-emerald-500"
-                : "bg-violet-600"
+            status === "error" ? "bg-red-500" : "bg-violet-600"
           }`}
           style={{ width: `${clampedProgress}%` }}
         />
@@ -80,8 +86,8 @@ export function ProgressStepper({ status, progress, errorMessage }: ProgressStep
 
       <ol className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
         {STEPS.map((step, idx) => {
-          const isComplete = status === "ready" || (activeIndex > idx && activeIndex >= 0);
-          const isCurrent = activeIndex === idx && status !== "ready";
+          const isComplete = activeIndex > idx && activeIndex >= 0;
+          const isCurrent = activeIndex === idx;
 
           return (
             <li

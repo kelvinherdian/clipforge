@@ -1,4 +1,5 @@
 import json
+import os
 import subprocess
 from pathlib import Path
 from typing import Any, Callable
@@ -58,7 +59,13 @@ def _get_whisper_model() -> WhisperModel:
     device, compute_type = _resolve_device_and_compute()
     key = (model_size, device, compute_type)
     if key not in _MODEL_CACHE:
-        _MODEL_CACHE[key] = WhisperModel(model_size, device=device, compute_type=compute_type)
+        cpu_threads = os.cpu_count() or 4
+        _MODEL_CACHE[key] = WhisperModel(
+            model_size,
+            device=device,
+            compute_type=compute_type,
+            cpu_threads=cpu_threads,
+        )
     return _MODEL_CACHE[key]
 
 
@@ -75,6 +82,7 @@ def transcribe_video(
     segments_gen, info = model.transcribe(
         audio_array,
         language=lang_arg,
+        beam_size=1,
         vad_filter=True,
         word_timestamps=True,
     )
