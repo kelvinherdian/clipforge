@@ -2,7 +2,7 @@
 
 # ClipForge
 
-**Local-first AI Auto-Clipper untuk YouTube & Video Lokal ke Format Vertikal 9:16 (TikTok, Reels, Shorts)**
+**Local-first AI Auto-Clipper for YouTube & Local Videos to 9:16 Vertical Shorts (TikTok, Reels, YouTube Shorts)**
 
 [![CI](https://github.com/kelvinherdian/clipforge/actions/workflows/ci.yml/badge.svg)](https://github.com/kelvinherdian/clipforge/actions/workflows/ci.yml)
 ![License: MIT](https://img.shields.io/badge/License-MIT-22C55E?style=flat-square)
@@ -20,15 +20,15 @@
 
 ---
 
-**ClipForge** mengubah video YouTube panjang maupun file video lokal menjadi kumpulan klip pendek vertikal **1080x1920 (9:16)** secara otomatis di PC Windows kamu. Proses download video, transkripsi kata per kata, pelacakan wajah pembicara, dan rendering FFmpeg berjalan penuh secara lokal, sementara pemilihan momen viral menggunakan **Gemini API Free Tier** (hanya mengirim teks transkrip, bukan file video mentah).
+**ClipForge** turns long-form YouTube videos and local recordings into ready-to-post **1080x1920 (9:16)** vertical short clips on your Windows PC. Video downloading, word-level transcription, speaker face tracking, karaoke subtitle generation, and FFmpeg rendering all run locally, while viral moment selection uses the **Gemini API Free Tier** (sending only timestamped transcript text, never raw video files).
 
 ---
 
-## Arsitektur Pipeline
+## Pipeline Architecture
 
 ```mermaid
 flowchart LR
-    A[YouTube URL / Video Lokal] --> B[yt-dlp / Upload\n1080p MP4]
+    A[YouTube URL / Local Video] --> B[yt-dlp / Upload\n1080p MP4]
     B --> C[faster-whisper\nWord Timestamps + VAD]
     C --> D[Gemini 2.5 Flash\nStructured JSON Curation]
     D --> E[SQLite + React UI\nVirality Score & Editor]
@@ -40,144 +40,144 @@ flowchart LR
 
 ---
 
-## Detail Tech Stack
+## Tech Stack
 
 ### Backend & Media Pipeline (`backend/`)
 
-| Layer | Teknologi | Peran di Sistem |
+| Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **Runtime** | Python 3.12 | Virtual environment terisolasi di `backend/venv` |
-| **Web Framework** | FastAPI + Uvicorn | REST API, CORS, multipart upload (`python-multipart`), `BackgroundTasks` non-blocking, dan HTTP `Range` (`206`) streaming |
-| **Validasi & Schema** | Pydantic v2 | Validasi payload request/response dan `response_schema` JSON ketat untuk output Gemini |
-| **Database** | SQLite (`data/database.db`) | Penyimpanan lokal tabel `projects` & `clips` dengan `PRAGMA foreign_keys = ON` (`ON DELETE CASCADE`) dan migrasi otomatis |
-| **Video Downloader** | `yt-dlp` | Mengunduh stream terbaik <=1080p MP4 + audio M4A dengan progress hook real-time (0-25%) |
-| **Speech-to-Text** | `faster-whisper` (`ctranslate2`) | Transkripsi lokal dengan `vad_filter=True` & `word_timestamps=True`; auto-detect GPU CUDA (`float16`) atau CPU (`int8`) |
-| **AI Viral Curator** | `google-genai` (`gemini-2.5-flash`) | Menilai transkrip ber-timestamp untuk memilih klip berdurasi target lengkap dengan hook title, alasan, dan `virality_score` (0-100) |
-| **Computer Vision** | MediaPipe + OpenCV + NumPy | Deteksi wajah pembicara per frame dengan Exponential Moving Average (`alpha=0.08`) + deadzone agar kamera stabil |
-| **Subtitle Engine** | Custom `.ass` Generator | Mengonversi word timestamps ke format Advanced SubStation Alpha (3-4 kata per baris, active-word karaoke highlight) |
-| **Video Renderer** | FFmpeg (`h264_nvenc` / `libx264` + `aac`) | Auto-detect GPU NVIDIA NVENC (`-preset p4 -cq 20`) atau fallback CPU `libx264` (`-preset fast -crf 20`), 1080x1920 30fps, burn-in `.ass`, dan watermark teks opsional |
+| **Runtime** | Python 3.12 | Isolated virtual environment in `backend/venv` |
+| **Web Framework** | FastAPI + Uvicorn | REST API, CORS, multipart uploads (`python-multipart`), non-blocking `BackgroundTasks`, and HTTP `Range` (`206`) video streaming |
+| **Validation & Schema** | Pydantic v2 | Request/response validation and strict JSON `response_schema` for Gemini outputs |
+| **Database** | SQLite (`data/database.db`) | Local `projects` and `clips` tables with `PRAGMA foreign_keys = ON` (`ON DELETE CASCADE`) and automatic schema migrations |
+| **Video Downloader** | `yt-dlp` | Downloads best <=1080p MP4 + M4A audio streams with real-time progress hooks (0-25%) |
+| **Speech-to-Text** | `faster-whisper` (`ctranslate2`) | Local transcription with `vad_filter=True` and `word_timestamps=True`; auto-detects NVIDIA CUDA (`float16`) or falls back to CPU (`int8`) |
+| **Viral Curation** | `google-genai` (`gemini-2.5-flash`) | Analyzes timestamped transcripts to pick self-contained clips with hook titles, reasoning, and `virality_score` (0-100) |
+| **Computer Vision** | MediaPipe + OpenCV + NumPy | Per-frame speaker face detection with Exponential Moving Average (`alpha=0.08`) and deadzone smoothing |
+| **Subtitle Engine** | Custom `.ass` Generator | Converts word timestamps into Advanced SubStation Alpha karaoke captions (3-4 words per line with active-word highlighting) |
+| **Video Renderer** | FFmpeg (`h264_nvenc` / `libx264` + `aac`) | Auto-detects NVIDIA NVENC (`-preset p4 -cq 20`) or falls back to CPU `libx264` (`-preset fast -crf 20`), 1080x1920 30fps, `.ass` burn-in, and optional text watermark |
 
 ### Frontend Studio UI (`frontend/`)
 
-| Layer | Teknologi | Peran di Sistem |
+| Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **UI Library** | React 19 + TypeScript 5.7 | Antarmuka SPA dengan strict typing penuh |
-| **Build Tool** | Vite 6 | Dev server cepat dengan proxy `/api` dan `/health` ke FastAPI port `8000` |
-| **Styling** | Tailwind CSS v4 (`@tailwindcss/vite`) | Dark Mode studio (`zinc-950`/`zinc-900`), aksen `violet`/`emerald`, kontras WCAG AA |
-| **Routing** | React Router v7 | 3 halaman utama: `Home`, `ProjectDetail`, dan `ClipEditor` |
-| **Tipografi & Ikon** | Plus Jakarta Sans + `lucide-react` | `tabular-nums` untuk timecode & progress, aksesibilitas keyboard & `aria-label` |
+| **UI Library** | React 19 + TypeScript 5.7 | Strictly typed SPA interface |
+| **Build Tool** | Vite 6 | Fast dev server with `/api` and `/health` proxied to FastAPI on port `8000` |
+| **Styling** | Tailwind CSS v4 (`@tailwindcss/vite`) | Studio dark mode (`zinc-950`/`zinc-900`), violet/emerald accents, WCAG AA verified contrast |
+| **Routing** | React Router v7 | Three core views: `Home`, `ProjectDetail`, and `ClipEditor` |
+| **Typography & Icons** | Plus Jakarta Sans + `lucide-react` | `tabular-nums` for timecodes and progress readouts, keyboard-accessible controls |
 
 ### DevOps & Continuous Integration
 
-| Layer | Teknologi | Peran di Sistem |
+| Layer | Technology | Role |
 | :--- | :--- | :--- |
-| **CI Pipeline** | GitHub Actions (`.github/workflows/ci.yml`) | Otomatis menjalankan `npm ci && npm run build` (TypeScript + Vite) dan `python -m compileall backend` di setiap push & PR ke `main` |
-| **Windows Scripts** | Batch (`install_tools_windows.bat`, `setup.bat`, `start.bat`) | Instalasi dependency via `winget`, setup `venv` + `npm`, dan launcher 1-klik Backend & Frontend |
-| **Git Hygiene** | `.gitignore` + `.gitattributes` | Menjaga konsistensi line ending (`LF` kode / `CRLF` `.bat`) serta melindungi `.env` dan folder `data/` |
+| **CI Pipeline** | GitHub Actions (`.github/workflows/ci.yml`) | Runs `npm ci && npm run build` (TypeScript + Vite) and `python -m compileall backend` on every push and pull request to `main` |
+| **Windows Scripts** | Batch (`install_tools_windows.bat`, `setup.bat`, `start.bat`) | Automated prerequisite install via `winget`, `venv` + `npm` setup, and 1-click Backend & Frontend launcher |
+| **Git Hygiene** | `.gitignore` + `.gitattributes` | Consistent cross-platform line endings (`LF` for source, `CRLF` for `.bat`) while keeping `.env` and `data/` local |
 
 ---
 
-## Fitur Utama
+## Key Features
 
-### 1. Mode Framing 9:16
-| Mode | Cara Kerja | Cocok Untuk |
+### 1. Four 9:16 Framing Modes
+| Mode | How It Works | Best For |
 | :--- | :--- | :--- |
-| **`auto_track`** | MediaPipe + OpenCV melacak pusat wajah pembicara dengan EMA smoothing + deadzone | Video talking-head, vlog, presentasi |
-| **`center_crop`** | Potong cepat 9:16 langsung dari tengah frame via FFmpeg | Video dengan subjek tetap di tengah |
-| **`fit_blur`** | Video 16:9 utuh ditaruh di tengah di atas latar belakang 9:16 `boxblur=20:5` | Tutorial layar, gaming, slide presentasi |
-| **`split_screen`** | Deteksi pembicara kiri & kanan lalu ditumpuk vertikal (2x `1080x960`) | Podcast 2 orang dan wawancara |
+| **`auto_track`** | MediaPipe + OpenCV tracks the active speaker's face center with EMA smoothing and deadzone stabilization | Talking-head videos, vlogs, presentations |
+| **`center_crop`** | Fast 9:16 center crop directly in FFmpeg | Centered single-subject footage |
+| **`fit_blur`** | Full 16:9 frame centered over a blurred 9:16 background (`boxblur=20:5`) | Screen recordings, tutorials, gaming, slides |
+| **`split_screen`** | Detects left and right speakers and stacks two `1080x960` crops vertically | Two-person podcasts and interviews |
 
-### 2. Preset Subtitle Karaoke (`.ass`)
-- **`hormozi_bold`** : Huruf kapital tebal (`Arial Black`), kata aktif kuning terang, outline hitam tebal, posisi bawah/tengah.
-- **`clean_minimal`** : Huruf campuran rapi (`Arial`), highlight cyan lembut, outline halus untuk gaya dokumenter/edukasi.
-- **`neon_pop`** : Huruf kapital dengan kata aktif hijau neon dan efek scale pop (`\fscx110\fscy110`).
+### 2. Dynamic Karaoke Subtitle Presets (`.ass`)
+- **`hormozi_bold`** : Uppercase bold (`Arial Black`), bright yellow active word, heavy black outline, bottom or center alignment.
+- **`clean_minimal`** : Mixed case (`Arial`), soft cyan active highlight, crisp thin outline for educational or documentary clips.
+- **`neon_pop`** : Uppercase bold with neon green active word and scale pop (`\fscx110\fscy110`).
 
-### 3. Clip Editor 2 Kolom, Upload Lokal, Resume Pipeline & Export ZIP
-- **Upload Video Lokal:** Selain YouTube URL, unggah langsung file lokal (`MP4`, `MOV`, `MKV`, `WEBM`) untuk rekaman podcast, Zoom, atau OBS.
-- **Resume / Retry Pipeline:** Jika proses terhenti karena error koneksi atau rate-limit Gemini, tombol **Resume Pipeline** melanjutkan langsung dari tahap terakhir tanpa download atau transkripsi ulang.
-- **Clip Editor & Watermark:** Trim `Start`/`End` presisi `0.1` detik, edit typo transkrip langsung per kata, dan tambahkan teks watermark opsional di sudut kanan atas video.
-- **Batch Render & Download All ZIP:** Pilih banyak klip sekaligus untuk **Render All Selected**, lalu unduh semua hasil render sekaligus lewat tombol **Download All ZIP**.
+### 3. Two-Column Clip Editor, Local Upload, Resumable Pipeline & ZIP Export
+- **Local Video Upload:** Upload local `MP4`, `MOV`, `MKV`, or `WEBM` files directly alongside YouTube URLs.
+- **Resumable Pipeline Retry:** If a run fails due to network drops or Gemini rate limits, **Resume Pipeline** skips already-completed download and transcription steps automatically.
+- **Clip Editor & Watermark:** Fine-tune `Start`/`End` timestamps at `0.1s` precision, fix transcript typos word by word, and add an optional top-right text watermark.
+- **Batch Render & Download All ZIP:** Select multiple clips for sequential background rendering and export every rendered clip in one `.zip` archive.
 
 ---
 
 ## Quick Start (Windows 10/11)
 
-### Prasyarat
+### Prerequisites
 - **Python 3.12+**
 - **Node.js LTS**
 - **FFmpeg**
-- **Gemini API Key** gratis dari [Google AI Studio](https://aistudio.google.com/)
+- **Gemini API Key** (free tier at [Google AI Studio](https://aistudio.google.com/))
 
-> Belum punya Python, Node.js, atau FFmpeg? Jalankan `install_tools_windows.bat` untuk instalasi otomatis via `winget`.
+> Missing Python, Node.js, or FFmpeg? Run `install_tools_windows.bat` to install them automatically via `winget`.
 
-### Langkah Instalasi
+### Installation
 
-1. **Clone repository**
+1. **Clone the repository**
    ```powershell
    git clone https://github.com/kelvinherdian/clipforge.git
    cd clipforge
    ```
 
-2. **Jalankan setup sekali di awal**
+2. **Run one-time setup**
    ```bat
    setup.bat
    ```
-   Otomatis membuat `backend\venv`, menginstal `requirements.txt`, menjalankan `npm install` di `frontend\`, dan menyalin `.env.example` ke `.env`.
+   This creates `backend\venv`, installs Python dependencies, runs `npm install` in `frontend\`, and copies `.env.example` to `.env`.
 
-3. **Konfigurasi `.env`**
-   Buka file `.env` di root proyek dan masukkan `GEMINI_API_KEY` kamu:
+3. **Configure `.env`**
+   Open `.env` in the project root and paste your `GEMINI_API_KEY`:
 
-   | Variabel | Default | Keterangan |
+   | Variable | Default | Description |
    | :--- | :--- | :--- |
-   | `GEMINI_API_KEY` | *(wajib diisi)* | API key dari Google AI Studio |
-   | `GEMINI_MODEL` | `gemini-2.5-flash` | Model Gemini untuk kurasi klip |
-   | `WHISPER_MODEL` | `small` | CPU: `tiny`/`base`/`small` \| GPU NVIDIA: `medium`/`large-v3` |
-   | `WHISPER_DEVICE` | `auto` | `auto` (deteksi CUDA otomatis), `cuda`, atau `cpu` |
+   | `GEMINI_API_KEY` | *(required)* | API key from Google AI Studio |
+   | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model used for clip curation |
+   | `WHISPER_MODEL` | `small` | CPU: `tiny`/`base`/`small` \| NVIDIA GPU: `medium`/`large-v3` |
+   | `WHISPER_DEVICE` | `auto` | `auto` (detects CUDA automatically), `cuda`, or `cpu` |
 
-4. **Jalankan aplikasi**
-   Klik dua kali `start.bat`:
+4. **Launch ClipForge**
+   Double-click `start.bat`:
    - **Backend API:** `http://localhost:8000` (health check: `http://localhost:8000/health`)
-   - **Web App UI:** `http://localhost:5173` (terbuka otomatis di browser)
+   - **Web App UI:** `http://localhost:5173` (opens automatically in your default browser)
 
-> **Akses Wi-Fi Lokal:** Backend berjalan pada `--host 0.0.0.0` dan Vite pada `--host`, sehingga UI bisa diakses dari HP atau laptop lain di jaringan Wi-Fi yang sama lewat IP lokal PC.
+> **Local Wi-Fi Access:** FastAPI binds to `--host 0.0.0.0` and Vite runs with `--host`, allowing access from phones or other devices on the same local network.
 
 ---
 
-## Referensi API Utama
+## API Reference
 
-| Method | Endpoint | Fungsi |
+| Method | Endpoint | Description |
 | :--- | :--- | :--- |
-| `GET` | `/health` | Cek status server, `GEMINI_API_KEY`, `ffmpeg`, dan encoder aktif (`h264_nvenc`/`libx264`) |
-| `POST` | `/api/projects` | Buat proyek dari YouTube URL & jalankan pipeline background |
-| `POST` | `/api/projects/upload` | Unggah video lokal (`multipart/form-data`) & langsung jalankan transkripsi + kurasi |
-| `POST` | `/api/projects/{id}/retry` | Lanjutkan pipeline dari tahap terakhir yang gagal (skip download/transkripsi yang sudah selesai) |
-| `GET` | `/api/projects` | Ambil daftar semua proyek terbaru beserta jumlah klip |
-| `GET` | `/api/projects/{id}` | Detail proyek, progress live (`0-100%`), dan daftar klip |
-| `DELETE` | `/api/projects/{id}` | Hapus proyek dari SQLite beserta seluruh folder medianya di `data/` |
-| `GET` | `/api/projects/{id}/source-video` | Stream `source.mp4` dengan dukungan HTTP `Range` (`206`) |
-| `GET` | `/api/projects/{id}/download-zip` | Unduh seluruh klip yang sudah selesai dirender dalam 1 file `.zip` |
-| `GET` | `/api/clips/{id}` | Detail klip + daftar kata ber-timestamp untuk Clip Editor |
-| `PATCH` | `/api/clips/{id}` | Simpan perubahan judul, trim timestamp, framing, preset subtitle, watermark, dan kata transkrip |
-| `POST` | `/api/clips/{id}/render` | Render ulang 1 klip di background |
-| `POST` | `/api/projects/{id}/render-batch` | Antrekan batch render beberapa klip sekaligus secara berurutan |
-| `GET` | `/api/clips/{id}/video` | Stream klip MP4 hasil render dengan HTTP `Range` (`206`) |
-| `GET` | `/api/clips/{id}/download` | Unduh klip MP4 dengan nama file bersih (`Content-Disposition: attachment`) |
+| `GET` | `/health` | Returns server status, `GEMINI_API_KEY` status, `ffmpeg` availability, and active encoder (`h264_nvenc`/`libx264`) |
+| `POST` | `/api/projects` | Creates a project from a YouTube URL and starts the background pipeline |
+| `POST` | `/api/projects/upload` | Uploads a local video (`multipart/form-data`) and runs transcription + curation |
+| `POST` | `/api/projects/{id}/retry` | Resumes a failed pipeline from the last completed stage |
+| `GET` | `/api/projects` | Lists all projects ordered newest first with clip counts |
+| `GET` | `/api/projects/{id}` | Returns project metadata, live progress (`0-100%`), and clips array |
+| `DELETE` | `/api/projects/{id}` | Deletes a project from SQLite and removes its `data/` media folder |
+| `GET` | `/api/projects/{id}/source-video` | Streams `source.mp4` with HTTP `Range` (`206`) support |
+| `GET` | `/api/projects/{id}/download-zip` | Downloads all rendered clips for a project as a single `.zip` file |
+| `GET` | `/api/clips/{id}` | Returns clip details and word-level timestamps for the Clip Editor |
+| `PATCH` | `/api/clips/{id}` | Saves updated title, trim timestamps, framing mode, subtitle settings, watermark, and edited words |
+| `POST` | `/api/clips/{id}/render` | Triggers background rendering for a single clip |
+| `POST` | `/api/projects/{id}/render-batch` | Queues sequential background rendering for selected clip IDs |
+| `GET` | `/api/clips/{id}/video` | Streams a rendered MP4 clip with HTTP `Range` (`206`) support |
+| `GET` | `/api/clips/{id}/download` | Downloads a rendered MP4 clip with a clean filename (`Content-Disposition: attachment`) |
 
 ---
 
-## Struktur Direktori
+## Project Structure
 
 ```text
 clipforge/
 ├── .github/workflows/ci.yml   # GitHub Actions CI (frontend build & Python syntax check)
 ├── backend/
 │   ├── main.py                # FastAPI app, routes, HTTP Range streaming, background tasks
-│   ├── config.py              # Loader .env dan deteksi path FFmpeg Windows
-│   ├── database.py            # SQLite schema & CRUD (data/database.db)
-│   ├── models.py              # Pydantic request/response & Gemini JSON schema
-│   ├── requirements.txt       # Daftar dependency Python
+│   ├── config.py              # .env loader and Windows FFmpeg path discovery
+│   ├── database.py            # SQLite schema, migrations, and CRUD (data/database.db)
+│   ├── models.py              # Pydantic request/response & Gemini JSON schemas
+│   ├── requirements.txt       # Python dependencies
 │   └── services/
-│       ├── downloader.py      # yt-dlp wrapper dengan progress hook
+│       ├── downloader.py      # yt-dlp wrapper with progress hooks
 │       ├── transcriber.py     # faster-whisper word-level transcription
 │       ├── ai_curator.py      # Gemini structured viral clip curation
 │       ├── subtitle_ass.py    # Karaoke .ass subtitle generator (3 presets)
@@ -187,20 +187,20 @@ clipforge/
 │   ├── package.json
 │   ├── vite.config.ts
 │   └── src/
-│       ├── api/client.ts      # Typed API client & helper format waktu
+│       ├── api/client.ts      # Typed API client & time formatting helpers
 │       ├── pages/             # Home.tsx, ProjectDetail.tsx, ClipEditor.tsx
 │       └── components/        # ClipCard.tsx, ProgressStepper.tsx, ViralityBadge.tsx
-├── docs/BLUEPRINT.md          # Spesifikasi arsitektur, skema DB, dan kontrak API
-├── .env.example               # Template konfigurasi environment
-├── .gitattributes             # Konsistensi line ending lintas platform
+├── docs/BLUEPRINT.md          # Technical specification, DB schema, and API contracts
+├── .env.example               # Environment configuration template
+├── .gitattributes             # Cross-platform line ending rules
 ├── LICENSE                    # MIT License
 ├── install_tools_windows.bat  # Auto-install Python, Node.js, FFmpeg via winget
-├── setup.bat                  # Setup environment lokal (venv + npm + .env)
-└── start.bat                  # Launcher 1-klik Backend + Frontend
+├── setup.bat                  # One-time local setup (venv + npm + .env)
+└── start.bat                  # One-click Backend + Frontend launcher
 ```
 
 ---
 
-## Lisensi
+## License
 
-Dirilis di bawah lisensi **MIT**. Lihat file [LICENSE](LICENSE) untuk detail lengkap.
+Released under the **MIT License**. See [LICENSE](LICENSE) for details.
