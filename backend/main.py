@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 
 import database as db
 from config import PROJECTS_DIR, find_ffmpeg, is_api_key_configured
-from models import BatchRenderRequest, ClipUpdateRequest, FramingMode, ProjectCreateRequest
+from models import BatchRenderRequest, ClipUpdateRequest, FramingMode, GeminiModel, ProjectCreateRequest
 from services.ai_curator import curate_viral_clips
 from services.downloader import download_youtube_video
 from services.renderer import get_video_encoder_args, probe_video_duration, render_clip
@@ -156,6 +156,7 @@ def _run_project_pipeline(project_id: str) -> None:
             min_duration=int(project.get("min_duration") or 30),
             max_duration=int(project.get("max_duration") or 60),
             video_duration=video_duration,
+            model_name=project.get("gemini_model"),
         )
 
         db.update_project(project_id, progress=90)
@@ -234,6 +235,7 @@ def create_project(payload: ProjectCreateRequest, background_tasks: BackgroundTa
             "max_duration": payload.max_duration,
             "default_framing": payload.default_framing,
             "watermark_text": payload.watermark_text.strip(),
+            "gemini_model": payload.gemini_model,
             "status": "queued",
             "progress": 0,
         }
@@ -252,6 +254,7 @@ async def upload_local_video(
     max_duration: int = Form(60),
     default_framing: FramingMode = Form("auto_track"),
     watermark_text: str = Form(""),
+    gemini_model: GeminiModel = Form("gemini-3.5-flash-lite"),
 ) -> dict[str, Any]:
     if not file.filename:
         raise HTTPException(status_code=400, detail="Video file is required.")
@@ -286,6 +289,7 @@ async def upload_local_video(
             "max_duration": max(15, min(300, max_duration)),
             "default_framing": default_framing,
             "watermark_text": watermark_text.strip()[:60],
+            "gemini_model": gemini_model,
             "status": "queued",
             "progress": 25,
         }

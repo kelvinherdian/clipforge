@@ -1,6 +1,7 @@
 export type FramingMode = "center_crop" | "auto_track" | "fit_blur" | "split_screen";
 export type SubtitlePreset = "hormozi_bold" | "clean_minimal" | "neon_pop";
 export type SubtitlePosition = "bottom" | "center";
+export type GeminiModel = "gemini-3.5-flash-lite" | "gemini-3.5-flash";
 export type ProjectStatus = "queued" | "downloading" | "transcribing" | "analyzing" | "ready" | "error";
 export type RenderStatus = "idle" | "rendering" | "done" | "error";
 
@@ -55,6 +56,7 @@ export interface ProjectSummary {
   max_duration: number;
   default_framing: FramingMode;
   watermark_text?: string;
+  gemini_model?: GeminiModel;
   status: ProjectStatus;
   progress: number;
   error_message: string | null;
@@ -75,6 +77,7 @@ export interface CreateProjectPayload {
   max_duration: number;
   default_framing: FramingMode;
   watermark_text?: string;
+  gemini_model?: GeminiModel;
 }
 
 export interface UpdateClipPayload {
@@ -206,4 +209,9 @@ export const PRESET_LABELS: Record<SubtitlePreset, string> = {
   hormozi_bold: "Hormozi Bold",
   clean_minimal: "Clean Minimal",
   neon_pop: "Neon Pop",
+};
+
+export const GEMINI_MODEL_LABELS: Record<GeminiModel, string> = {
+  "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite (Fast)",
+  "gemini-3.5-flash": "Gemini 3.5 Flash (Best Quality)",
 };

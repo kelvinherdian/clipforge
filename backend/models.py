@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field, field_validator
 FramingMode = Literal["center_crop", "auto_track", "fit_blur", "split_screen"]
 SubtitlePreset = Literal["hormozi_bold", "clean_minimal", "neon_pop"]
 SubtitlePosition = Literal["bottom", "center"]
+GeminiModel = Literal["gemini-3.5-flash-lite", "gemini-3.5-flash"]
 
 
 class ProjectCreateRequest(BaseModel):
@@ -15,6 +16,7 @@ class ProjectCreateRequest(BaseModel):
     max_duration: int = Field(default=60, ge=15, le=300)
     default_framing: FramingMode = Field(default="auto_track")
     watermark_text: str = Field(default="", max_length=60)
+    gemini_model: GeminiModel = Field(default="gemini-3.5-flash-lite")
 
     @field_validator("youtube_url")
     @classmethod

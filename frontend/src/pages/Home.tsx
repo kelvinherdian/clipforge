@@ -3,9 +3,11 @@ import { Link, useNavigate } from "react-router-dom";
 import { ArrowRight, Clock, Film, Loader2, Trash2, AlertCircle, Upload } from "lucide-react";
 import {
   FRAMING_LABELS,
+  GEMINI_MODEL_LABELS,
   api,
   formatTime,
   type FramingMode,
+  type GeminiModel,
   type ProjectSummary,
 } from "../api/client";
 
@@ -21,6 +23,7 @@ export function Home() {
   const [language, setLanguage] = useState("auto");
   const [defaultFraming, setDefaultFraming] = useState<FramingMode>("auto_track");
   const [watermarkText, setWatermarkText] = useState("");
+  const [geminiModel, setGeminiModel] = useState<GeminiModel>("gemini-3.5-flash-lite");
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -72,6 +75,7 @@ export function Home() {
           max_duration: maxDuration,
           default_framing: defaultFraming,
           watermark_text: watermarkText.trim(),
+          gemini_model: geminiModel,
         });
         navigate(`/projects/${created.id}`);
       } catch (err) {
@@ -97,6 +101,7 @@ export function Home() {
       formData.append("max_duration", String(maxDuration));
       formData.append("default_framing", defaultFraming);
       formData.append("watermark_text", watermarkText.trim());
+      formData.append("gemini_model", geminiModel);
       const created = await api.uploadProject(formData);
       navigate(`/projects/${created.id}`);
     } catch (err) {
@@ -252,7 +257,7 @@ export function Home() {
             </div>
           )}
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
             <div>
               <label htmlFor="num-clips" className="block text-xs font-medium text-zinc-400">
                 Target Clips
@@ -348,6 +353,24 @@ export function Home() {
                 placeholder="@yourhandle"
                 className="mt-1.5 min-h-[44px] w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 sm:text-sm"
               />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="gemini-model" className="block text-xs font-medium text-zinc-400">
+                Gemini Curation Model
+              </label>
+              <select
+                id="gemini-model"
+                value={geminiModel}
+                onChange={(e) => setGeminiModel(e.target.value as GeminiModel)}
+                className="mt-1.5 min-h-[44px] w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-100 sm:text-sm"
+              >
+                {Object.entries(GEMINI_MODEL_LABELS).map(([key, label]) => (
+                  <option key={key} value={key}>
+                    {label}
+                  </option>
+                ))}
+              </select>
             </div>
           </div>
 

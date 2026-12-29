@@ -1,3 +1,4 @@
+import logging
 from typing import Any
 
 from google import genai
@@ -5,6 +6,9 @@ from google.genai import types
 
 from config import get_gemini_api_key, get_gemini_model, is_api_key_configured
 from models import CuratedClipsResponse
+
+logger = logging.getLogger("clipforge.curator")
+FALLBACK_MODEL = "gemini-3.5-flash-lite"
 
 
 def _format_compact_transcript(transcript_data: dict[str, Any]) -> str:
@@ -24,6 +28,7 @@ def curate_viral_clips(
     min_duration: int = 30,
     max_duration: int = 60,
     video_duration: float = 0.0,
+    model_name: str | None = None,
 ) -> list[dict[str, Any]]:
     if not is_api_key_configured():
         raise ValueError(
@@ -50,15 +55,31 @@ def curate_viral_clips(
     )
 
     client = genai.Client(api_key=get_gemini_api_key())
-    response = client.models.generate_content(
-        model=get_gemini_model(),
-        contents=prompt,
-        config=types.GenerateContentConfig(
-            response_mime_type="application/json",
-            response_schema=CuratedClipsResponse,
-            temperature=0.4,
-        ),
+    selected_model = (model_name or get_gemini_model()).strip() or FALLBACK_MODEL
+    gen_config = types.GenerateContentConfig(
+        response_mime_type="application/json",
+        response_schema=CuratedClipsResponse,
+        temperature=0.4,
     )
+
+    try:
+        response = client.models.generate_content(
+            model=selected_model,
+            contents=prompt,
+            config=gen_config,
+        )
+    except Exception as exc:
+        err_msg = str(exc).lower()
+        # Automatically fall back to Flash-Lite if primary model hits rate limits or quota errors.
+        if selected_model != FALLBACK_MODEL and ("429" in err_msg or "quota" in err_msg or "resource_exhausted" in err_msg):
+            logger.warning("Model %s hit quota/rate limit; falling back to %s", selected_model, FALLBACK_MODEL)
+            response = client.models.generate_content(
+                model=FALLBACK_MODEL,
+                contents=prompt,
+                config=gen_config,
+            )
+        else:
+            raise
 
     parsed: CuratedClipsResponse | None = response.parsed
     if parsed is None:

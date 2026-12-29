@@ -12,7 +12,7 @@
 ![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?style=flat-square&logo=typescript&logoColor=white)
 ![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-06B6D4?style=flat-square&logo=tailwindcss&logoColor=white)
 ![FFmpeg](https://img.shields.io/badge/FFmpeg-9:16_Render-007808?style=flat-square&logo=ffmpeg&logoColor=white)
-![Gemini](https://img.shields.io/badge/Gemini_API-2.5_Flash-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
+![Gemini](https://img.shields.io/badge/Gemini_API-3.5_Flash_%2F_Lite-4285F4?style=flat-square&logo=googlegemini&logoColor=white)
 ![GitHub Actions](https://img.shields.io/badge/GitHub_Actions-CI-2088FF?style=flat-square&logo=githubactions&logoColor=white)
 ![Windows](https://img.shields.io/badge/Platform-Windows_10%2F11-0078D6?style=flat-square&logo=windows&logoColor=white)
 
@@ -30,7 +30,7 @@
 flowchart LR
     A[YouTube URL / Local Video] --> B[yt-dlp / Upload\n1080p MP4]
     B --> C[faster-whisper\nWord Timestamps + VAD]
-    C --> D[Gemini 2.5 Flash\nStructured JSON Curation]
+    C --> D[Gemini 3.5 Flash / Flash-Lite\nStructured JSON Curation]
     D --> E[SQLite + React UI\nVirality Score & Editor]
     E --> F[ASS Karaoke Generator\n3 Style Presets]
     E --> G[OpenCV + MediaPipe\nAuto-Track / Split / Blur / Crop]
@@ -52,7 +52,7 @@ flowchart LR
 | **Database** | SQLite (`data/database.db`) | Local `projects` and `clips` tables with `PRAGMA foreign_keys = ON` (`ON DELETE CASCADE`) and automatic schema migrations |
 | **Video Downloader** | `yt-dlp` | Downloads best <=1080p MP4 + M4A audio streams with real-time progress hooks (0-25%) |
 | **Speech-to-Text** | `faster-whisper` (`ctranslate2`) | Local transcription with `vad_filter=True` and `word_timestamps=True`; auto-detects NVIDIA CUDA (`float16`) or falls back to CPU (`int8`) |
-| **Viral Curation** | `google-genai` (`gemini-2.5-flash`) | Analyzes timestamped transcripts to pick self-contained clips with hook titles, reasoning, and `virality_score` (0-100) |
+| **Viral Curation** | `google-genai` (`gemini-3.5-flash-lite` / `gemini-3.5-flash`) | Selectable per project in UI with automatic Flash-Lite fallback on quota/rate-limit errors; structured JSON output with hook titles and `virality_score` (0-100) |
 | **Computer Vision** | MediaPipe + OpenCV + NumPy | Per-frame speaker face detection with Exponential Moving Average (`alpha=0.08`) and deadzone smoothing |
 | **Subtitle Engine** | Custom `.ass` Generator | Converts word timestamps into Advanced SubStation Alpha karaoke captions (3-4 words per line with active-word highlighting) |
 | **Video Renderer** | FFmpeg (`h264_nvenc` / `libx264` + `aac`) | Auto-detects NVIDIA NVENC (`-preset p4 -cq 20`) or falls back to CPU `libx264` (`-preset fast -crf 20`), 1080x1920 30fps, `.ass` burn-in, and optional text watermark |
@@ -130,7 +130,7 @@ flowchart LR
    | Variable | Default | Description |
    | :--- | :--- | :--- |
    | `GEMINI_API_KEY` | *(required)* | API key from Google AI Studio |
-   | `GEMINI_MODEL` | `gemini-2.5-flash` | Gemini model used for clip curation |
+   | `GEMINI_MODEL` | `gemini-3.5-flash-lite` | Default Gemini model (`gemini-3.5-flash-lite` or `gemini-3.5-flash`, also selectable in UI) |
    | `WHISPER_MODEL` | `small` | CPU: `tiny`/`base`/`small` \| NVIDIA GPU: `medium`/`large-v3` |
    | `WHISPER_DEVICE` | `auto` | `auto` (detects CUDA automatically), `cuda`, or `cpu` |
 

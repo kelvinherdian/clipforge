@@ -36,6 +36,7 @@ def init_db() -> None:
                 max_duration INTEGER DEFAULT 60,
                 default_framing TEXT DEFAULT 'auto_track',
                 watermark_text TEXT DEFAULT '',
+                gemini_model TEXT DEFAULT 'gemini-3.5-flash-lite',
                 status TEXT DEFAULT 'queued',
                 progress INTEGER DEFAULT 0,
                 error_message TEXT,
@@ -71,6 +72,8 @@ def init_db() -> None:
         project_cols = {row["name"] for row in conn.execute("PRAGMA table_info(projects)").fetchall()}
         if "watermark_text" not in project_cols:
             conn.execute("ALTER TABLE projects ADD COLUMN watermark_text TEXT DEFAULT ''")
+        if "gemini_model" not in project_cols:
+            conn.execute("ALTER TABLE projects ADD COLUMN gemini_model TEXT DEFAULT 'gemini-3.5-flash-lite'")
         clip_cols = {row["name"] for row in conn.execute("PRAGMA table_info(clips)").fetchall()}
         if "watermark_text" not in clip_cols:
             conn.execute("ALTER TABLE clips ADD COLUMN watermark_text TEXT DEFAULT ''")
@@ -86,9 +89,9 @@ def create_project(project_data: dict[str, Any]) -> dict[str, Any]:
             """
             INSERT INTO projects (
                 id, youtube_url, title, duration, language, num_clips, min_duration,
-                max_duration, default_framing, watermark_text, status, progress
+                max_duration, default_framing, watermark_text, gemini_model, status, progress
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
                 project_data["id"],
@@ -101,6 +104,7 @@ def create_project(project_data: dict[str, Any]) -> dict[str, Any]:
                 project_data.get("max_duration", 60),
                 project_data.get("default_framing", "auto_track"),
                 project_data.get("watermark_text", ""),
+                project_data.get("gemini_model", "gemini-3.5-flash-lite"),
                 project_data.get("status", "queued"),
                 project_data.get("progress", 0),
             ),
