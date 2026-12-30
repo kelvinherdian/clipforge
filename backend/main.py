@@ -97,6 +97,22 @@ def _sanitize_filename(title: str) -> str:
     return (cleaned[:60] or "clipforge_clip") + ".mp4"
 
 
+def _parse_hashtags(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        loaded = json.loads(raw)
+        if isinstance(loaded, list):
+            return [str(x) for x in loaded if str(x).strip()]
+    except json.JSONDecodeError:
+        pass
+    return []
+
+
+def _enrich_clip(clip: dict[str, Any]) -> dict[str, Any]:
+    return {**clip, "hashtags": _parse_hashtags(clip.get("hashtags_json"))}
+
+
 def _run_project_pipeline(project_id: str) -> None:
     project = db.get_project(project_id)
     if not project:
@@ -180,6 +196,11 @@ def _run_project_pipeline(project_id: str) -> None:
                     "subtitle_preset": "hormozi_bold",
                     "subtitle_position": "bottom",
                     "subtitle_font_size": 64,
+                    "subtitle_font": "",
+                    "subtitle_highlight_color": "",
+                    "jump_cut_enabled": 0,
+                    "social_caption": item.get("social_caption", ""),
+                    "hashtags_json": json.dumps(item.get("hashtags", []), ensure_ascii=False),
                     "render_status": "idle",
                 }
             )
@@ -371,7 +392,7 @@ def get_project(project_id: str) -> dict[str, Any]:
         preview = " ".join(preview_words)
         if len(words) > 32:
             preview += "..."
-        enriched_clips.append({**clip, "transcript_preview": preview})
+        enriched_clips.append({**_enrich_clip(clip), "transcript_preview": preview})
     return {**project, "clips": enriched_clips}
 
 
@@ -409,7 +430,7 @@ def get_clip_detail(clip_id: str) -> dict[str, Any]:
         custom_words_json=clip.get("custom_words_json"),
     )
     return {
-        **clip,
+        **_enrich_clip(clip),
         "words": words,
         "project_title": project["title"] if project else None,
         "project_duration": project["duration"] if project else None,
@@ -445,6 +466,25 @@ def patch_clip(clip_id: str, payload: ClipUpdateRequest) -> dict[str, Any]:
         updates["subtitle_position"] = payload.subtitle_position
     if payload.subtitle_font_size is not None:
         updates["subtitle_font_size"] = payload.subtitle_font_size
+    if payload.subtitle_font is not None:
+        updates["subtitle_font"] = payload.subtitle_font.strip()
+    if payload.subtitle_highlight_color is not None:
+        updates["subtitle_highlight_color"] = payload.subtitle_highlight_color.strip()
+    if payload.jump_cut_enabled is not None:
+        updates["jump_cut_enabled"] = 1 if payload.jump_cut_enabled else 0
+    if payload.social_caption is not None:
+        updates["social_caption"] = payload.social_caption.strip()
+    if payload.hashtags is not None:
+        cleaned_tags: list[str] = []
+        for raw_tag in payload.hashtags:
+            tag = raw_tag.strip().replace(" ", "")
+            if not tag:
+                continue
+            if not tag.startswith("#"):
+                tag = "#" + tag
+            if tag not in cleaned_tags:
+                cleaned_tags.append(tag)
+        updates["hashtags_json"] = json.dumps(cleaned_tags[:12], ensure_ascii=False)
     if payload.reset_custom_words:
         updates["custom_words_json"] = None
     elif payload.custom_words is not None:
@@ -457,7 +497,7 @@ def patch_clip(clip_id: str, payload: ClipUpdateRequest) -> dict[str, Any]:
         updates["custom_words_json"] = None
 
     updated = db.update_clip(clip_id, **updates)
-    return updated
+    return _enrich_clip(updated) if updated else updated
 
 
 @app.post("/api/clips/{clip_id}/render")

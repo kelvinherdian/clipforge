@@ -3,7 +3,9 @@ import { Link, useParams } from "react-router-dom";
 import {
   AlertCircle,
   ArrowLeft,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Loader2,
   Play,
@@ -12,7 +14,9 @@ import {
 } from "lucide-react";
 import {
   FRAMING_LABELS,
+  HIGHLIGHT_COLOR_SWATCHES,
   PRESET_LABELS,
+  SUBTITLE_FONT_OPTIONS,
   api,
   formatTime,
   getClipDownloadUrl,
@@ -41,6 +45,12 @@ export function ClipEditor() {
   const [subtitlePreset, setSubtitlePreset] = useState<SubtitlePreset>("hormozi_bold");
   const [subtitlePosition, setSubtitlePosition] = useState<SubtitlePosition>("bottom");
   const [subtitleFontSize, setSubtitleFontSize] = useState(64);
+  const [subtitleFont, setSubtitleFont] = useState("");
+  const [subtitleHighlightColor, setSubtitleHighlightColor] = useState("");
+  const [jumpCutEnabled, setJumpCutEnabled] = useState(false);
+  const [socialCaption, setSocialCaption] = useState("");
+  const [hashtagsText, setHashtagsText] = useState("");
+  const [copiedSocial, setCopiedSocial] = useState(false);
   const [words, setWords] = useState<WordItem[]>([]);
   const [wordsDirty, setWordsDirty] = useState(false);
 
@@ -63,6 +73,11 @@ export function ClipEditor() {
       setSubtitlePreset(data.subtitle_preset);
       setSubtitlePosition(data.subtitle_position);
       setSubtitleFontSize(data.subtitle_font_size);
+      setSubtitleFont(data.subtitle_font || "");
+      setSubtitleHighlightColor(data.subtitle_highlight_color || "");
+      setJumpCutEnabled(Boolean(data.jump_cut_enabled));
+      setSocialCaption(data.social_caption || "");
+      setHashtagsText((data.hashtags || []).join(" "));
       setWords(data.words || []);
       setWordsDirty(false);
     }
@@ -146,6 +161,11 @@ export function ClipEditor() {
         .map((w) => ({ ...w, word: w.word.trim() }))
         .filter((w) => w.word.length > 0);
 
+      const parsedTags = hashtagsText
+        .split(/[\s,]+/)
+        .map((t) => t.trim())
+        .filter(Boolean);
+
       await api.updateClip(clipId, {
         title: title.trim() || "Untitled Clip",
         start_time: Number(startTime.toFixed(2)),
@@ -155,6 +175,11 @@ export function ClipEditor() {
         subtitle_preset: subtitlePreset,
         subtitle_position: subtitlePosition,
         subtitle_font_size: subtitleFontSize,
+        subtitle_font: subtitleFont,
+        subtitle_highlight_color: subtitleHighlightColor,
+        jump_cut_enabled: jumpCutEnabled,
+        social_caption: socialCaption.trim(),
+        hashtags: parsedTags,
         ...(wordsDirty ? { custom_words: cleanedWords } : {}),
       });
       await fetchClip(true);
@@ -413,7 +438,18 @@ export function ClipEditor() {
           </div>
 
           <div className="space-y-4 border-t border-zinc-800 pt-5">
-            <h2 className="text-sm font-semibold text-zinc-100">9:16 Framing Mode</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-zinc-100">9:16 Framing &amp; Pacing</h2>
+              <label className="inline-flex min-h-[44px] items-center gap-2 text-xs font-medium text-zinc-200">
+                <input
+                  type="checkbox"
+                  checked={jumpCutEnabled}
+                  onChange={(e) => setJumpCutEnabled(e.target.checked)}
+                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-950 accent-violet-600"
+                />
+                <span>Auto Jump-Cut (remove silences &gt; 0.65s)</span>
+              </label>
+            </div>
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {(Object.entries(FRAMING_LABELS) as [FramingMode, string][]).map(([mode, label]) => {
                 const active = framingMode === mode;
@@ -509,8 +545,144 @@ export function ClipEditor() {
                     className="mt-3 w-full accent-violet-600"
                   />
                 </div>
+
+                <div>
+                  <label htmlFor="subtitle-font" className="block text-xs font-medium text-zinc-400">
+                    Font Family
+                  </label>
+                  <select
+                    id="subtitle-font"
+                    value={subtitleFont}
+                    onChange={(e) => setSubtitleFont(e.target.value)}
+                    className="mt-1.5 min-h-[44px] w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-100 sm:text-sm"
+                  >
+                    {SUBTITLE_FONT_OPTIONS.map((opt) => (
+                      <option key={opt.label} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="sm:col-span-2">
+                  <div className="flex items-center justify-between">
+                    <label
+                      htmlFor="subtitle-color"
+                      className="text-xs font-medium text-zinc-400"
+                    >
+                      Active Word Highlight Color
+                    </label>
+                    {subtitleHighlightColor && (
+                      <button
+                        type="button"
+                        onClick={() => setSubtitleHighlightColor("")}
+                        className="text-xs font-medium text-zinc-400 hover:text-zinc-200"
+                      >
+                        Reset to Preset
+                      </button>
+                    )}
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                    <input
+                      id="subtitle-color"
+                      type="color"
+                      value={subtitleHighlightColor || "#FFFF00"}
+                      onChange={(e) => setSubtitleHighlightColor(e.target.value.toUpperCase())}
+                      aria-label="Custom subtitle highlight color"
+                      className="h-10 w-12 rounded border border-zinc-700 bg-zinc-950 p-1"
+                    />
+                    {HIGHLIGHT_COLOR_SWATCHES.map((swatch) => {
+                      const active = subtitleHighlightColor.toUpperCase() === swatch.hex;
+                      return (
+                        <button
+                          key={swatch.hex}
+                          type="button"
+                          onClick={() => setSubtitleHighlightColor(swatch.hex)}
+                          aria-label={`Set highlight color to ${swatch.label}`}
+                          aria-pressed={active}
+                          className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md border px-2.5 py-1 text-xs ${
+                            active
+                              ? "border-violet-500 bg-violet-600/15 text-zinc-100"
+                              : "border-zinc-800 bg-zinc-950 text-zinc-300 hover:border-zinc-700"
+                          }`}
+                        >
+                          <span
+                            className="h-3 w-3 rounded-full border border-zinc-700"
+                            style={{ backgroundColor: swatch.hex }}
+                            aria-hidden="true"
+                          />
+                          <span>{swatch.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             )}
+          </div>
+
+          <div className="space-y-3 border-t border-zinc-800 pt-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-zinc-100">
+                Social Caption &amp; Hashtags
+              </h2>
+              <button
+                type="button"
+                onClick={async () => {
+                  const text = [socialCaption.trim(), hashtagsText.trim()].filter(Boolean).join("\n\n");
+                  if (!text) return;
+                  try {
+                    await navigator.clipboard.writeText(text);
+                    setCopiedSocial(true);
+                    window.setTimeout(() => setCopiedSocial(false), 2000);
+                  } catch {
+                    // Clipboard unavailable.
+                  }
+                }}
+                className="inline-flex min-h-[36px] items-center gap-1.5 rounded-md border border-zinc-700 bg-zinc-950 px-3 py-1 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+              >
+                {copiedSocial ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />
+                    <span className="text-emerald-400">Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>Copy Caption &amp; Tags</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            <div>
+              <label htmlFor="social-caption" className="block text-xs font-medium text-zinc-400">
+                Caption (TikTok / Reels / Shorts)
+              </label>
+              <textarea
+                id="social-caption"
+                rows={2}
+                maxLength={600}
+                value={socialCaption}
+                onChange={(e) => setSocialCaption(e.target.value)}
+                placeholder="Write or refine your social media caption..."
+                className="mt-1.5 w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-zinc-100 placeholder:text-zinc-500 sm:text-sm"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="social-hashtags" className="block text-xs font-medium text-zinc-400">
+                Hashtags (space or comma separated)
+              </label>
+              <input
+                id="social-hashtags"
+                type="text"
+                value={hashtagsText}
+                onChange={(e) => setHashtagsText(e.target.value)}
+                placeholder="#shorts #ai #productivity"
+                className="mt-1.5 min-h-[44px] w-full rounded-md border border-zinc-800 bg-zinc-950 px-3 py-2 text-base text-violet-300 placeholder:text-zinc-500 sm:text-sm"
+              />
+            </div>
           </div>
 
           <div className="space-y-3 border-t border-zinc-800 pt-5">

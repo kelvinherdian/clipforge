@@ -30,5 +30,6 @@ Thumbs.db
 .agent/
 AGENTS.md
 DESIGN.md
+docs/BLUEPRINT.md
 prompts/
 skills-lock.json

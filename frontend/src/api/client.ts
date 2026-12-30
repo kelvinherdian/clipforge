@@ -31,6 +31,11 @@ export interface Clip {
   subtitle_preset: SubtitlePreset;
   subtitle_position: SubtitlePosition;
   subtitle_font_size: number;
+  subtitle_font?: string;
+  subtitle_highlight_color?: string;
+  jump_cut_enabled?: number;
+  social_caption?: string;
+  hashtags?: string[];
   custom_words_json: string | null;
   render_status: RenderStatus;
   output_path: string | null;
@@ -87,6 +92,11 @@ export interface UpdateClipPayload {
   subtitle_preset?: SubtitlePreset;
   subtitle_position?: SubtitlePosition;
   subtitle_font_size?: number;
+  subtitle_font?: string;
+  subtitle_highlight_color?: string;
+  jump_cut_enabled?: boolean;
+  social_caption?: string;
+  hashtags?: string[];
   custom_words?: WordItem[];
   reset_custom_words?: boolean;
 }
@@ -213,3 +223,22 @@ export const GEMINI_MODEL_LABELS: Record<GeminiModel, string> = {
   "gemini-3.5-flash-lite": "Gemini 3.5 Flash-Lite (Fast)",
   "gemini-3.5-flash": "Gemini 3.5 Flash (Best Quality)",
 };
+
+export const SUBTITLE_FONT_OPTIONS: { value: string; label: string }[] = [
+  { value: "", label: "Preset Default" },
+  { value: "Arial Black", label: "Arial Black" },
+  { value: "Impact", label: "Impact" },
+  { value: "Arial", label: "Arial" },
+  { value: "Segoe UI", label: "Segoe UI" },
+  { value: "Verdana", label: "Verdana" },
+  { value: "Trebuchet MS", label: "Trebuchet MS" },
+];
+
+export const HIGHLIGHT_COLOR_SWATCHES: { hex: string; label: string }[] = [
+  { hex: "#FFFF00", label: "Yellow" },
+  { hex: "#00FF88", label: "Neon Green" },
+  { hex: "#38BDF8", label: "Sky Cyan" },
+  { hex: "#F472B6", label: "Hot Pink" },
+  { hex: "#FB923C", label: "Warm Orange" },
+  { hex: "#FFFFFF", label: "Pure White" },
+];

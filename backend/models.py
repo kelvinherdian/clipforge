@@ -49,6 +49,11 @@ class ClipUpdateRequest(BaseModel):
     subtitle_preset: SubtitlePreset | None = None
     subtitle_position: SubtitlePosition | None = None
     subtitle_font_size: int | None = Field(default=None, ge=28, le=120)
+    subtitle_font: str | None = Field(default=None, max_length=60)
+    subtitle_highlight_color: str | None = Field(default=None, max_length=16)
+    jump_cut_enabled: bool | None = None
+    social_caption: str | None = Field(default=None, max_length=600)
+    hashtags: list[str] | None = None
     custom_words: list[WordItem] | None = None
     reset_custom_words: bool | None = None
 
@@ -63,6 +68,14 @@ class CuratedClip(BaseModel):
     end_time: float = Field(..., description="Clip end time in seconds")
     virality_score: int = Field(..., ge=0, le=100, description="Virality potential from 0 to 100")
     hook_reason: str = Field(..., description="Concise reason why this clip works as a short")
+    social_caption: str = Field(
+        default="",
+        description="Ready-to-post 1-2 sentence TikTok/Reels/Shorts caption in the transcript language",
+    )
+    hashtags: list[str] = Field(
+        default_factory=list,
+        description="4 to 6 relevant hashtags for TikTok/Reels/Shorts (e.g. #podcast, #tips)",
+    )
 
 
 class CuratedClipsResponse(BaseModel):

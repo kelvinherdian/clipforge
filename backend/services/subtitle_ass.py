@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +61,78 @@ def _format_ass_time(seconds: float) -> str:
 
 def _escape_ass_text(text: str) -> str:
     return text.replace("\\", "\\\\").replace("{", "\\{").replace("}", "\\}").replace("\n", " ")
+
+
+def hex_to_ass_color(hex_color: str | None) -> str | None:
+    if not hex_color:
+        return None
+    cleaned = hex_color.strip().lstrip("#")
+    if not re.fullmatch(r"[0-9a-fA-F]{6}", cleaned):
+        return None
+    rr = cleaned[0:2].upper()
+    gg = cleaned[2:4].upper()
+    bb = cleaned[4:6].upper()
+    return f"&H00{bb}{gg}{rr}"
+
+
+def compute_jump_cut_intervals(
+    words: list[dict[str, Any]],
+    start_time: float,
+    end_time: float,
+    min_gap: float = 0.65,
+    pad: float = 0.12,
+) -> list[tuple[float, float]]:
+    """Returns relative (seg_start, seg_end) speech intervals in [0, duration], removing silences > min_gap."""
+    duration = max(0.1, end_time - start_time)
+    if not words:
+        return [(0.0, duration)]
+
+    raw: list[tuple[float, float]] = []
+    for w in words:
+        s = max(0.0, float(w["start"]) - start_time - pad)
+        e = min(duration, float(w["end"]) - start_time + pad)
+        if e > s:
+            raw.append((s, e))
+
+    if not raw:
+        return [(0.0, duration)]
+
+    raw.sort(key=lambda pair: pair[0])
+    merged: list[tuple[float, float]] = [raw[0]]
+    for s, e in raw[1:]:
+        prev_s, prev_e = merged[-1]
+        if s <= prev_e + min_gap:
+            merged[-1] = (prev_s, max(prev_e, e))
+        else:
+            merged.append((s, e))
+    return merged
+
+
+def remap_words_for_intervals(
+    words: list[dict[str, Any]],
+    start_time: float,
+    intervals: list[tuple[float, float]],
+) -> list[dict[str, Any]]:
+    """Maps word timestamps onto the compacted jump-cut timeline so karaoke captions stay lip-synced."""
+    remapped: list[dict[str, Any]] = []
+    offsets: list[tuple[float, float, float]] = []
+    cursor = 0.0
+    for seg_s, seg_e in intervals:
+        offsets.append((seg_s, seg_e, cursor))
+        cursor += max(0.0, seg_e - seg_s)
+
+    for w in words:
+        rel_s = float(w["start"]) - start_time
+        rel_e = float(w["end"]) - start_time
+        for seg_s, seg_e, out_offset in offsets:
+            if rel_e >= seg_s and rel_s <= seg_e:
+                new_s = out_offset + max(0.0, rel_s - seg_s)
+                new_e = out_offset + max(0.0, min(rel_e, seg_e) - seg_s)
+                if new_e <= new_s:
+                    new_e = new_s + 0.1
+                remapped.append({"word": w["word"], "start": round(new_s, 3), "end": round(new_e, 3)})
+                break
+    return remapped
 
 
 def extract_clip_words(
@@ -130,17 +203,22 @@ def generate_ass_subtitles(
     preset: str = "hormozi_bold",
     position: str = "bottom",
     font_size: int = 64,
+    font_name: str = "",
+    highlight_color_hex: str = "",
+    already_shifted: bool = False,
 ) -> Path:
     cfg = PRESET_CONFIGS.get(preset, PRESET_CONFIGS["hormozi_bold"])
     margin_v = cfg["margin_v_center"] if position == "center" else cfg["margin_v_bottom"]
     alignment = 5 if position == "center" else 2
+    resolved_font = font_name.strip() or cfg["font"]
+    resolved_active = hex_to_ass_color(highlight_color_hex) or cfg["active_color"]
 
     shifted: list[dict[str, Any]] = []
     clip_duration = max(0.1, end_time - start_time)
 
     for w in words:
-        w_start = max(0.0, float(w["start"]) - start_time)
-        w_end = min(clip_duration, float(w["end"]) - start_time)
+        w_start = max(0.0, float(w["start"]) if already_shifted else float(w["start"]) - start_time)
+        w_end = min(clip_duration, float(w["end"]) if already_shifted else float(w["end"]) - start_time)
         if w_end <= w_start:
             w_end = min(clip_duration, w_start + 0.12)
         if w_start >= clip_duration:
@@ -166,7 +244,7 @@ def generate_ass_subtitles(
             "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, "
             "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
             "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding",
-            f"Style: Default,{cfg['font']},{int(font_size)},{cfg['base_color']},{cfg['active_color']},"
+            f"Style: Default,{resolved_font},{int(font_size)},{cfg['base_color']},{resolved_active},"
             f"{cfg['outline_color']},&H80000000,{cfg['bold']},0,0,0,100,100,0,0,1,{cfg['outline']},"
             f"{cfg['shadow']},{alignment},60,60,{margin_v},1",
             "",
@@ -193,12 +271,12 @@ def generate_ass_subtitles(
                 if idx == active_idx:
                     if cfg["scale_pop"]:
                         parts.append(
-                            f"{{\\c{cfg['active_color']}&\\fscx110\\fscy110}}{item['word']}"
+                            f"{{\\c{resolved_active}&\\fscx110\\fscy110}}{item['word']}"
                             f"{{\\c{cfg['base_color']}&\\fscx100\\fscy100}}"
                         )
                     else:
                         parts.append(
-                            f"{{\\c{cfg['active_color']}&}}{item['word']}{{\\c{cfg['base_color']}&}}"
+                            f"{{\\c{resolved_active}&}}{item['word']}{{\\c{cfg['base_color']}&}}"
                         )
                 else:
                     parts.append(item["word"])

@@ -50,8 +50,9 @@ def curate_viral_clips(
         "- Start each clip with a strong hook in the first 3 seconds.\n"
         "- Pick complete, self-contained narrative arcs with a clear punchline or takeaway.\n"
         "- Never start or end mid-sentence; align timestamps strictly to segment boundaries in the transcript.\n"
-        f"- CRITICAL: Write BOTH `title` AND `hook_reason` strictly in the same language as the transcript (detected language: {detected_lang}). "
-        "Do not write `hook_reason` in English if the transcript is in Indonesian or another language.\n"
+        f"- CRITICAL: Write `title`, `hook_reason`, and `social_caption` strictly in the same language as the transcript (detected language: {detected_lang}). "
+        "Do not write `hook_reason` or `social_caption` in English if the transcript is in Indonesian or another language.\n"
+        "- Include 4 to 6 concise, relevant `hashtags` per clip (e.g. #karir, #ai, #shorts).\n"
         "- Score virality_score realistically from 0 to 100.\n\n"
         "TRANSCRIPT (timestamps in seconds):\n"
         f"{compact_text}"
@@ -126,6 +127,15 @@ def curate_viral_clips(
         start, end = _snap_boundaries(start, end)
         if end <= start + 2.0:
             continue
+        cleaned_tags: list[str] = []
+        for raw_tag in item.hashtags or []:
+            tag = str(raw_tag).strip().replace(" ", "")
+            if not tag:
+                continue
+            if not tag.startswith("#"):
+                tag = "#" + tag
+            if tag not in cleaned_tags:
+                cleaned_tags.append(tag)
         results.append(
             {
                 "title": item.title.strip(),
@@ -133,6 +143,8 @@ def curate_viral_clips(
                 "end_time": round(end, 2),
                 "virality_score": max(0, min(100, int(item.virality_score))),
                 "hook_reason": item.hook_reason.strip(),
+                "social_caption": (item.social_caption or "").strip(),
+                "hashtags": cleaned_tags[:8],
             }
         )
 

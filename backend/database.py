@@ -59,6 +59,11 @@ def init_db() -> None:
                 subtitle_preset TEXT DEFAULT 'hormozi_bold',
                 subtitle_position TEXT DEFAULT 'bottom',
                 subtitle_font_size INTEGER DEFAULT 64,
+                subtitle_font TEXT DEFAULT '',
+                subtitle_highlight_color TEXT DEFAULT '',
+                jump_cut_enabled INTEGER DEFAULT 0,
+                social_caption TEXT DEFAULT '',
+                hashtags_json TEXT DEFAULT '[]',
                 custom_words_json TEXT,
                 render_status TEXT DEFAULT 'idle',
                 output_path TEXT,
@@ -77,6 +82,16 @@ def init_db() -> None:
         clip_cols = {row["name"] for row in conn.execute("PRAGMA table_info(clips)").fetchall()}
         if "watermark_text" not in clip_cols:
             conn.execute("ALTER TABLE clips ADD COLUMN watermark_text TEXT DEFAULT ''")
+        if "subtitle_font" not in clip_cols:
+            conn.execute("ALTER TABLE clips ADD COLUMN subtitle_font TEXT DEFAULT ''")
+        if "subtitle_highlight_color" not in clip_cols:
+            conn.execute("ALTER TABLE clips ADD COLUMN subtitle_highlight_color TEXT DEFAULT ''")
+        if "jump_cut_enabled" not in clip_cols:
+            conn.execute("ALTER TABLE clips ADD COLUMN jump_cut_enabled INTEGER DEFAULT 0")
+        if "social_caption" not in clip_cols:
+            conn.execute("ALTER TABLE clips ADD COLUMN social_caption TEXT DEFAULT ''")
+        if "hashtags_json" not in clip_cols:
+            conn.execute("ALTER TABLE clips ADD COLUMN hashtags_json TEXT DEFAULT '[]'")
 
 
 def _row_to_dict(row: sqlite3.Row | None) -> dict[str, Any] | None:
@@ -159,9 +174,11 @@ def create_clips(clips: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     id, project_id, title, start_time, end_time,
                     virality_score, hook_reason, framing_mode,
                     subtitle_enabled, subtitle_preset, subtitle_position,
-                    subtitle_font_size, watermark_text, render_status
+                    subtitle_font_size, subtitle_font, subtitle_highlight_color,
+                    jump_cut_enabled, social_caption, hashtags_json,
+                    watermark_text, render_status
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     clip["id"],
@@ -176,6 +193,11 @@ def create_clips(clips: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     clip.get("subtitle_preset", "hormozi_bold"),
                     clip.get("subtitle_position", "bottom"),
                     clip.get("subtitle_font_size", 64),
+                    clip.get("subtitle_font", ""),
+                    clip.get("subtitle_highlight_color", ""),
+                    clip.get("jump_cut_enabled", 0),
+                    clip.get("social_caption", ""),
+                    clip.get("hashtags_json", "[]"),
                     clip.get("watermark_text", ""),
                     clip.get("render_status", "idle"),
                 ),

@@ -7,7 +7,12 @@ import cv2
 import numpy as np
 
 from config import find_ffmpeg
-from services.subtitle_ass import extract_clip_words, generate_ass_subtitles
+from services.subtitle_ass import (
+    compute_jump_cut_intervals,
+    extract_clip_words,
+    generate_ass_subtitles,
+    remap_words_for_intervals,
+)
 
 try:
     import mediapipe as mp
@@ -167,6 +172,7 @@ def _render_piped_cv_video(
     mode: str,
     ass_filename: str | None,
     encoder_args: list[str],
+    keep_intervals: list[tuple[float, float]] | None = None,
 ) -> None:
     """Pipes OpenCV-cropped frames directly into FFmpeg stdin to avoid temp files and double encoding."""
     ffmpeg_bin = find_ffmpeg()
@@ -187,7 +193,25 @@ def _render_piped_cv_video(
     vf_parts = ["fps=30"]
     if ass_filename:
         vf_parts.append(f"ass={ass_filename}")
-    af_filter = _build_audio_filter(duration)
+
+    use_jump_cut = bool(keep_intervals)
+    kept_duration = sum(e - s for s, e in keep_intervals) if keep_intervals else duration
+    af_filter = _build_audio_filter(kept_duration)
+
+    if use_jump_cut and keep_intervals:
+        a_parts: list[str] = []
+        a_labels: list[str] = []
+        for idx, (seg_s, seg_e) in enumerate(keep_intervals):
+            a_parts.append(f"[1:a]atrim=start={seg_s:.3f}:end={seg_e:.3f},asetpts=PTS-STARTPTS[a{idx}]")
+            a_labels.append(f"[a{idx}]")
+        audio_complex = (
+            f"[0:v]{','.join(vf_parts)}[vout];"
+            + ";".join(a_parts)
+            + f";{''.join(a_labels)}concat=n={len(keep_intervals)}:v=0:a=1,{af_filter}[aout]"
+        )
+        filter_args = ["-filter_complex", audio_complex, "-map", "[vout]", "-map", "[aout]"]
+    else:
+        filter_args = ["-map", "0:v:0", "-map", "1:a:0?", "-vf", ",".join(vf_parts), "-af", af_filter]
 
     cmd = [
         ffmpeg_bin,
@@ -213,14 +237,7 @@ def _render_piped_cv_video(
         f"{duration:.3f}",
         "-i",
         str(source_path),
-        "-map",
-        "0:v:0",
-        "-map",
-        "1:a:0?",
-        "-vf",
-        ",".join(vf_parts),
-        "-af",
-        af_filter,
+        *filter_args,
         *encoder_args,
         "-pix_fmt",
         "yuv420p",
@@ -262,6 +279,12 @@ def _render_piped_cv_video(
             ok, frame = cap.read()
             if not ok:
                 break
+
+            if use_jump_cut and keep_intervals:
+                rel_t = (frame_idx - start_frame) / fps
+                if not any(seg_s <= rel_t <= seg_e for seg_s, seg_e in keep_intervals):
+                    frame_idx += 1
+                    continue
 
             if mode == "auto_track":
                 if (frame_idx - start_frame) % 6 == 0:
@@ -325,24 +348,50 @@ def render_clip(
     duration = max(0.5, end_time - start_time)
     framing_mode = clip.get("framing_mode") or "center_crop"
     subtitle_enabled = bool(clip.get("subtitle_enabled", 1))
+    jump_cut_enabled = bool(clip.get("jump_cut_enabled", 0))
     _, encoder_args = get_video_encoder_args()
-    af_filter = _build_audio_filter(duration)
 
     ass_filename = f"clip_{clip_id}.ass"
     ass_path = clips_dir / ass_filename
     output_filename = f"clip_{clip_id}.mp4"
     output_path = clips_dir / output_filename
 
+    transcript_path = project_dir / "transcript.json"
+    words = extract_clip_words(
+        transcript_path=transcript_path,
+        start_time=start_time,
+        end_time=end_time,
+        custom_words_json=clip.get("custom_words_json"),
+    )
+
+    keep_intervals: list[tuple[float, float]] | None = None
+    effective_duration = duration
+    if jump_cut_enabled and words:
+        candidate = compute_jump_cut_intervals(words, start_time, end_time)
+        kept = sum(e - s for s, e in candidate)
+        if len(candidate) > 1 or kept < duration - 0.4:
+            keep_intervals = candidate
+            effective_duration = max(0.5, kept)
+
+    af_filter = _build_audio_filter(effective_duration)
+
     has_subtitles = False
-    if subtitle_enabled:
-        transcript_path = project_dir / "transcript.json"
-        words = extract_clip_words(
-            transcript_path=transcript_path,
-            start_time=start_time,
-            end_time=end_time,
-            custom_words_json=clip.get("custom_words_json"),
-        )
-        if words:
+    if subtitle_enabled and words:
+        if keep_intervals:
+            sub_words = remap_words_for_intervals(words, start_time, keep_intervals)
+            generate_ass_subtitles(
+                words=sub_words,
+                start_time=0.0,
+                end_time=effective_duration,
+                output_path=ass_path,
+                preset=clip.get("subtitle_preset") or "hormozi_bold",
+                position=clip.get("subtitle_position") or "bottom",
+                font_size=int(clip.get("subtitle_font_size") or 64),
+                font_name=clip.get("subtitle_font") or "",
+                highlight_color_hex=clip.get("subtitle_highlight_color") or "",
+                already_shifted=True,
+            )
+        else:
             generate_ass_subtitles(
                 words=words,
                 start_time=start_time,
@@ -351,8 +400,10 @@ def render_clip(
                 preset=clip.get("subtitle_preset") or "hormozi_bold",
                 position=clip.get("subtitle_position") or "bottom",
                 font_size=int(clip.get("subtitle_font_size") or 64),
+                font_name=clip.get("subtitle_font") or "",
+                highlight_color_hex=clip.get("subtitle_highlight_color") or "",
             )
-            has_subtitles = True
+        has_subtitles = True
 
     # Run FFmpeg from clips_dir with a relative ass= filename to avoid Windows path escaping failures.
     if framing_mode in ("auto_track", "split_screen"):
@@ -366,19 +417,43 @@ def render_clip(
             mode=framing_mode,
             ass_filename=ass_filename if has_subtitles else None,
             encoder_args=encoder_args,
+            keep_intervals=keep_intervals,
         )
     elif framing_mode == "fit_blur":
         post_filters: list[str] = ["fps=30"]
         if has_subtitles:
             post_filters.append(f"ass={ass_filename}")
         post_chain = ",".join(post_filters)
-        filter_complex = (
-            f"[0:v]split=2[bg][fg];"
-            f"[bg]scale={TARGET_W}:{TARGET_H}:force_original_aspect_ratio=increase,"
-            f"crop={TARGET_W}:{TARGET_H},boxblur=20:5[bg_blur];"
-            f"[fg]scale={TARGET_W}:-2:force_original_aspect_ratio=decrease[fg_scaled];"
-            f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,{post_chain}[v]"
-        )
+        if keep_intervals:
+            jc_parts: list[str] = []
+            jc_labels: list[str] = []
+            for idx, (seg_s, seg_e) in enumerate(keep_intervals):
+                jc_parts.append(f"[0:v]trim=start={seg_s:.3f}:end={seg_e:.3f},setpts=PTS-STARTPTS[v{idx}]")
+                jc_parts.append(f"[0:a]atrim=start={seg_s:.3f}:end={seg_e:.3f},asetpts=PTS-STARTPTS[a{idx}]")
+                jc_labels.append(f"[v{idx}][a{idx}]")
+            jc_prefix = (
+                ";".join(jc_parts)
+                + f";{''.join(jc_labels)}concat=n={len(keep_intervals)}:v=1:a=1[vcat][acat];"
+            )
+            filter_complex = (
+                jc_prefix
+                + f"[vcat]split=2[bg][fg];"
+                + f"[bg]scale={TARGET_W}:{TARGET_H}:force_original_aspect_ratio=increase,"
+                + f"crop={TARGET_W}:{TARGET_H},boxblur=20:5[bg_blur];"
+                + f"[fg]scale={TARGET_W}:-2:force_original_aspect_ratio=decrease[fg_scaled];"
+                + f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,{post_chain}[v];"
+                + f"[acat]{af_filter}[a]"
+            )
+            map_args = ["-map", "[v]", "-map", "[a]"]
+        else:
+            filter_complex = (
+                f"[0:v]split=2[bg][fg];"
+                f"[bg]scale={TARGET_W}:{TARGET_H}:force_original_aspect_ratio=increase,"
+                f"crop={TARGET_W}:{TARGET_H},boxblur=20:5[bg_blur];"
+                f"[fg]scale={TARGET_W}:-2:force_original_aspect_ratio=decrease[fg_scaled];"
+                f"[bg_blur][fg_scaled]overlay=(W-w)/2:(H-h)/2,{post_chain}[v]"
+            )
+            map_args = ["-map", "[v]", "-map", "0:a:0?", "-af", af_filter]
         _run_ffmpeg(
             [
                 "-ss",
@@ -389,12 +464,7 @@ def render_clip(
                 str(source_path),
                 "-filter_complex",
                 filter_complex,
-                "-map",
-                "[v]",
-                "-map",
-                "0:a:0?",
-                "-af",
-                af_filter,
+                *map_args,
                 *encoder_args,
                 "-pix_fmt",
                 "yuv420p",
@@ -416,30 +486,71 @@ def render_clip(
         ]
         if has_subtitles:
             vf_parts.append(f"ass={ass_filename}")
-        _run_ffmpeg(
-            [
-                "-ss",
-                f"{start_time:.3f}",
-                "-t",
-                f"{duration:.3f}",
-                "-i",
-                str(source_path),
-                "-vf",
-                ",".join(vf_parts),
-                "-af",
-                af_filter,
-                *encoder_args,
-                "-pix_fmt",
-                "yuv420p",
-                "-c:a",
-                "aac",
-                "-b:a",
-                "128k",
-                "-movflags",
-                "+faststart",
-                output_filename,
-            ],
-            cwd=clips_dir,
-        )
+        if keep_intervals:
+            jc_parts = []
+            jc_labels = []
+            for idx, (seg_s, seg_e) in enumerate(keep_intervals):
+                jc_parts.append(f"[0:v]trim=start={seg_s:.3f}:end={seg_e:.3f},setpts=PTS-STARTPTS[v{idx}]")
+                jc_parts.append(f"[0:a]atrim=start={seg_s:.3f}:end={seg_e:.3f},asetpts=PTS-STARTPTS[a{idx}]")
+                jc_labels.append(f"[v{idx}][a{idx}]")
+            filter_complex = (
+                ";".join(jc_parts)
+                + f";{''.join(jc_labels)}concat=n={len(keep_intervals)}:v=1:a=1[vcat][acat];"
+                + f"[vcat]{','.join(vf_parts)}[v];"
+                + f"[acat]{af_filter}[a]"
+            )
+            _run_ffmpeg(
+                [
+                    "-ss",
+                    f"{start_time:.3f}",
+                    "-t",
+                    f"{duration:.3f}",
+                    "-i",
+                    str(source_path),
+                    "-filter_complex",
+                    filter_complex,
+                    "-map",
+                    "[v]",
+                    "-map",
+                    "[a]",
+                    *encoder_args,
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "128k",
+                    "-movflags",
+                    "+faststart",
+                    output_filename,
+                ],
+                cwd=clips_dir,
+            )
+        else:
+            _run_ffmpeg(
+                [
+                    "-ss",
+                    f"{start_time:.3f}",
+                    "-t",
+                    f"{duration:.3f}",
+                    "-i",
+                    str(source_path),
+                    "-vf",
+                    ",".join(vf_parts),
+                    "-af",
+                    af_filter,
+                    *encoder_args,
+                    "-pix_fmt",
+                    "yuv420p",
+                    "-c:a",
+                    "aac",
+                    "-b:a",
+                    "128k",
+                    "-movflags",
+                    "+faststart",
+                    output_filename,
+                ],
+                cwd=clips_dir,
+            )
 
     return output_path

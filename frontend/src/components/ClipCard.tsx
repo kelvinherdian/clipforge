@@ -1,7 +1,10 @@
+import { useState } from "react";
 import { Link } from "react-router-dom";
 import {
   AlertCircle,
+  Check,
   CheckCircle2,
+  Copy,
   Download,
   Film,
   Loader2,
@@ -33,10 +36,25 @@ export function ClipCard({
   onToggleSelect,
   onRender,
 }: ClipCardProps) {
+  const [copied, setCopied] = useState(false);
   const duration = Math.max(0, clip.end_time - clip.start_time);
   const isRendering = clip.render_status === "rendering";
   const isRendered = clip.render_status === "done";
   const isError = clip.render_status === "error";
+  const hashtags = clip.hashtags ?? [];
+  const hasSocialCopy = Boolean((clip.social_caption || "").trim() || hashtags.length > 0);
+
+  async function handleCopySocial() {
+    const parts = [(clip.social_caption || "").trim(), hashtags.join(" ")].filter(Boolean);
+    if (parts.length === 0) return;
+    try {
+      await navigator.clipboard.writeText(parts.join("\n\n"));
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      // Clipboard API unavailable in non-secure context.
+    }
+  }
 
   return (
     <article
@@ -107,6 +125,11 @@ export function ClipCard({
             <span className="rounded bg-zinc-950 px-2 py-1 border border-zinc-800">
               {clip.subtitle_enabled ? PRESET_LABELS[clip.subtitle_preset] : "No Subtitles"}
             </span>
+            {Boolean(clip.jump_cut_enabled) && (
+              <span className="rounded border border-violet-500/40 bg-violet-500/10 px-2 py-1 text-violet-300">
+                Auto Jump-Cut
+              </span>
+            )}
           </div>
 
           {clip.hook_reason && (
@@ -119,6 +142,37 @@ export function ClipCard({
               <p className="mt-1 line-clamp-3 text-xs leading-relaxed text-zinc-300">
                 {clip.transcript_preview}
               </p>
+            </div>
+          )}
+
+          {hasSocialCopy && (
+            <div className="rounded-md border border-zinc-800/80 bg-zinc-950/70 px-3.5 py-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-[11px] font-medium text-zinc-400">Social Caption &amp; Hashtags</p>
+                <button
+                  type="button"
+                  onClick={() => void handleCopySocial()}
+                  className="inline-flex min-h-[28px] items-center gap-1 rounded border border-zinc-700 bg-zinc-900 px-2 py-0.5 text-[11px] font-medium text-zinc-200 hover:bg-zinc-800"
+                >
+                  {copied ? (
+                    <>
+                      <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />
+                      <span className="text-emerald-400">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="h-3 w-3" aria-hidden="true" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+              {clip.social_caption && (
+                <p className="mt-1 text-xs leading-relaxed text-zinc-200">{clip.social_caption}</p>
+              )}
+              {hashtags.length > 0 && (
+                <p className="mt-1 text-xs font-medium text-violet-400">{hashtags.join(" ")}</p>
+              )}
             </div>
           )}
 

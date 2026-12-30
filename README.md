@@ -24,6 +24,12 @@
 
 ---
 
+## Interface Preview
+
+![ClipForge Home Interface](preview.png)
+
+---
+
 ## Pipeline Architecture
 
 ```mermaid
@@ -87,16 +93,19 @@ flowchart LR
 | **`fit_blur`** | Full 16:9 frame centered over a blurred 9:16 background (`boxblur=20:5`) | Screen recordings, tutorials, gaming, slides |
 | **`split_screen`** | Detects left and right speakers and stacks two `1080x960` crops vertically | Two-person podcasts and interviews |
 
-### 2. Dynamic Karaoke Subtitle Presets (`.ass`)
-- **`hormozi_bold`** : Uppercase bold (`Arial Black`), bright yellow active word, heavy black outline, bottom or center alignment.
+### 2. Dynamic Karaoke Subtitles (`.ass`) with Custom Styling
+- **`hormozi_bold`** : Uppercase bold (`Arial Black`), bright yellow active word, heavy black outline, safe-zone bottom or center alignment.
 - **`clean_minimal`** : Mixed case (`Arial`), soft cyan active highlight, crisp thin outline for educational or documentary clips.
 - **`neon_pop`** : Uppercase bold with neon green active word and scale pop (`\fscx110\fscy110`).
+- **Custom Font & Highlight Color:** Override the preset's font family (`Arial Black`, `Impact`, `Segoe UI`, `Verdana`, etc.) and pick any custom active-word hex color directly in the Clip Editor.
 
-### 3. Two-Column Clip Editor, Local Upload, Resumable Pipeline & ZIP Export
+### 3. Two-Column Clip Editor, Auto Jump-Cut, Social Captions & ZIP Export
 - **Local Video Upload:** Upload local `MP4`, `MOV`, `MKV`, or `WEBM` files directly alongside YouTube URLs.
 - **Resumable Pipeline Retry:** If a run fails due to network drops or Gemini rate limits, **Resume Pipeline** skips already-completed download and transcription steps automatically.
+- **Auto Jump-Cut (Silence Removal):** Optional toggle per clip that removes pauses longer than `0.65s` and remaps karaoke `.ass` word timestamps so captions stay lip-synced.
+- **Auto Social Captions & Hashtags:** Gemini generates ready-to-post TikTok/Reels/Shorts captions and hashtags in the video's language with 1-click copy on every clip card and editor.
 - **Clip Editor & Transcript Typos:** Fine-tune `Start`/`End` timestamps at `0.1s` precision with segment playback preview, fix transcript typos word by word, or reset back to original Whisper words.
-- **Batch Render & Download All ZIP:** Select multiple clips for sequential background rendering and export every rendered clip in one `.zip` archive.
+- **Batch Render & Download All ZIP:** Select multiple clips for sequential background rendering (with `-14 LUFS` loudness normalization) and export every rendered clip in one `.zip` archive.
 
 ---
 
@@ -190,7 +199,7 @@ clipforge/
 │       ├── api/client.ts      # Typed API client & time formatting helpers
 │       ├── pages/             # Home.tsx, ProjectDetail.tsx, ClipEditor.tsx
 │       └── components/        # ClipCard.tsx, ProgressStepper.tsx, ViralityBadge.tsx
-├── docs/BLUEPRINT.md          # Technical specification, DB schema, and API contracts
+├── preview.png                # Interface preview screenshot
 ├── .env.example               # Environment configuration template
 ├── .gitattributes             # Cross-platform line ending rules
 ├── LICENSE                    # MIT License
